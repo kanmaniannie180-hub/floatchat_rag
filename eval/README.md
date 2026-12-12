@@ -27,7 +27,11 @@ of the Phase 0 baseline.
 - `DATA_MODE` R uses raw variables; A and D use `*_ADJUSTED`.
 - Only QC flags 1 and 2 are kept, for values, position and date.
 - A level needs good pressure. Temperature and salinity are filtered separately.
-- "Surface" is the shallowest good level, whatever its pressure.
+- **Surface rule:** a surface value is the shallowest good level **at 10 dbar or
+  shallower**. A profile with no such level has no surface value: it is left out
+  of surface means, counts and retrieval criteria. Temperature and salinity are
+  checked separately. The limit is `SURFACE_LIMIT` in `reference.py`.
+- "Deepest" is the deepest good level for that variable.
 - Means are unweighted over levels.
 - Region boxes are listed in `reference.py`.
 

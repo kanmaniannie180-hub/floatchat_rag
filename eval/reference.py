@@ -21,6 +21,7 @@ RAW_DIR = ROOT / "views" / "data" / "raw"
 OUT = Path(__file__).resolve().parent / "questions.jsonl"
 
 GOOD = (b"1", b"2")
+SURFACE_LIMIT = 10  # dbar; a deeper level is not a surface value
 
 REGIONS = {  # lat_min, lat_max, lon_min, lon_max
     "arabian": (5, 25, 60, 75),
@@ -85,6 +86,12 @@ def load_raw():
 profiles, levels = load_raw()
 
 
+def surface_values(column):
+    """Shallowest good value per profile, only from levels within SURFACE_LIMIT."""
+    near = levels[levels.pressure <= SURFACE_LIMIT].dropna(subset=[column])
+    return near.groupby(["float_id", "cycle"])[column].first()
+
+
 def per_profile():
     """One row per profile with the summaries used by the retrieval criteria."""
     grouped = levels.groupby(["float_id", "cycle"])
@@ -95,7 +102,8 @@ def per_profile():
         sal_max=("salinity", "max"),
     )
     with_temp = levels.dropna(subset=["temperature"]).groupby(["float_id", "cycle"])
-    summary["surface_temp"] = with_temp["temperature"].first()
+    summary["surface_temp"] = surface_values("temperature")
+    summary["surface_sal"] = surface_values("salinity")
     summary["deep_temp"] = with_temp["temperature"].last()
     return profiles.merge(summary.reset_index(), on=["float_id", "cycle"], how="left")
 
@@ -111,7 +119,10 @@ def one(float_id, cycle):
 
 
 def surface(float_id, cycle, column):
-    return float(one(float_id, cycle)[column].dropna().iloc[0])
+    rows = one(float_id, cycle)
+    values = rows[rows.pressure <= SURFACE_LIMIT][column].dropna()
+    assert len(values), f"no surface {column} for {float_id}_{cycle}"
+    return float(values.iloc[0])
 
 
 def deepest(float_id, cycle, column):
@@ -162,14 +173,14 @@ def add(category, question, reference, method):
     })
 
 
-SHALLOW = "value at the shallowest good pressure"
+SHALLOW = f"value at the shallowest good level, at most {SURFACE_LIMIT} dbar"
 DEEP = "value at the deepest good pressure"
 
 # 25 numeric
 add("numeric", "What was the surface temperature for float 1900121, cycle 1?",
     surface("1900121", 1, "temperature"), SHALLOW + " (°C)")
-add("numeric", "What was the surface salinity for float 1900122, cycle 5?",
-    surface("1900122", 5, "salinity"), SHALLOW + " (PSU)")
+add("numeric", "What was the surface salinity for float 1902669, cycle 5?",
+    surface("1902669", 5, "salinity"), SHALLOW + " (PSU)")
 add("numeric", "What is the maximum pressure reached by float 2900226 on cycle 10?",
     float(one("2900226", 10).pressure.max()), "max good pressure (dbar)")
 add("numeric", "What was the temperature at the deepest level of float 1902669, cycle 3?",
@@ -182,12 +193,12 @@ add("numeric", "What is the mean temperature between 0 and 50 dbar for float 190
     band_mean("1900121", 5, "temperature", 0, 50), "unweighted mean of good levels, 0-50 dbar (°C)")
 add("numeric", "What is the average salinity between 200 and 1000 dbar for float 2900226, cycle 1?",
     band_mean("2900226", 1, "salinity", 200, 1000), "unweighted mean of good levels, 200-1000 dbar (PSU)")
-add("numeric", "How much warmer was the surface than the deepest level for float 1900122, cycle 1?",
-    surface("1900122", 1, "temperature") - deepest("1900122", 1, "temperature"),
-    "shallowest minus deepest good temperature (°C)")
+add("numeric", "How much warmer was the surface than the deepest level for float 2900256, cycle 5?",
+    surface("2900256", 5, "temperature") - deepest("2900256", 5, "temperature"),
+    "surface minus deepest good temperature (°C)")
 add("numeric", "How did surface temperature change from cycle 1 to cycle 5 of float 1900121?",
     surface("1900121", 5, "temperature") - surface("1900121", 1, "temperature"),
-    "cycle 5 minus cycle 1, shallowest good level (°C)")
+    "cycle 5 minus cycle 1, surface values (°C)")
 add("numeric", "At what pressure does temperature first drop below 20 °C for float 1900121, cycle 1?",
     float(one("1900121", 1).query("temperature < 20").pressure.iloc[0]), "first good level below 20 °C (dbar)")
 add("numeric", "How many floats are in the dataset?",
@@ -212,7 +223,7 @@ add("numeric", "What is the lowest temperature recorded anywhere in the dataset,
 add("numeric", "What is the deepest pressure reached by any float, and in which profile?",
     extreme("pressure", "idxmax"), "max over all good levels (dbar)")
 add("numeric", "How many profiles have a surface temperature above 29 °C?",
-    int((table.surface_temp > 29).sum()), "profiles whose shallowest good temperature exceeds 29 °C")
+    int((table.surface_temp > 29).sum()), "profiles whose surface temperature exceeds 29 °C")
 add("numeric", "How many profiles were recorded in 2005?",
     int((profiles.date.dt.year == 2005).sum()), "profiles with good date in 2005 (UTC)")
 add("numeric", "How many profiles in the Arabian Sea (5-25°N, 60-75°E) were recorded in 2004?",
@@ -220,7 +231,7 @@ add("numeric", "How many profiles in the Arabian Sea (5-25°N, 60-75°E) were re
     "good position inside the box and good date in 2004")
 add("numeric", "What is the average surface temperature of profiles in the Bay of Bengal (5-25°N, 80-100°E)?",
     float(table[in_region(table, "bengal")].surface_temp.mean()),
-    "mean over profiles of the shallowest good temperature (°C)")
+    "mean over profiles that have a surface temperature (°C)")
 
 # 15 retrieval: reference is the full set of relevant profile IDs
 RETRIEVAL = "relevant profile IDs; "
@@ -254,7 +265,7 @@ for question, mask, rule in [
     ("Find profiles near the Maldives.",
      in_region(table, "maldives"), "box maldives (1°S-8°N, 72-74°E)"),
     ("Find profiles with surface salinity events above 36.5 PSU.",
-     table.sal_max > 36.5, "max salinity > 36.5"),
+     table.surface_sal > 36.5, "surface salinity > 36.5"),
 ]:
     relevant = ids(mask)
     assert relevant, question
