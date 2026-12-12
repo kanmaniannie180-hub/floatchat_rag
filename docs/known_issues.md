@@ -98,8 +98,8 @@ After a button click, `components/query_panel.py` keeps returning its query.
 
 ## Engineering
 
-### KI-24 No tests, CI, Docker or API
-The `test*.py` scripts only print.
+### KI-24 Little test coverage; no CI, Docker or API
+The `test*.py` scripts in the root only print, and break plain `python -m unittest`; use `python -m unittest discover -s tests -t .`. The only real tests are in `tests/`.
 
 ### KI-25 Dependencies are unpinned and incomplete
 `requirements.txt` omits `xarray`, `netCDF4` and `matplotlib`.

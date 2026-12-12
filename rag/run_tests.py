@@ -1,9 +1,13 @@
-import os
+"""List available Gemini models."""
+import sys
+from pathlib import Path
 
-from google import genai
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+from rag import llm_client
 
-for model in client.models.list():
-    if "generateContent" in (model.supported_actions or []):
-        print(model.name)
+if not llm_client.is_configured():
+    sys.exit(llm_client.NOT_CONFIGURED)
+
+for name in llm_client.list_models():
+    print(name)

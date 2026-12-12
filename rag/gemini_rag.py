@@ -1,27 +1,12 @@
-import os
 import sys
 from pathlib import Path
 
 import chromadb
 import plotly.express as px
-from google import genai
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
-from config import GEMINI_MODEL
-
-
-# ==========================================
-# GEMINI CONFIGURATION
-# ==========================================
-
-def generate_answer(prompt):
-    # Created per call so the app can start without an API key.
-    gemini = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-    return gemini.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=prompt
-    )
+from rag import llm_client
 
 
 # ==========================================
@@ -59,26 +44,9 @@ def detect_region(query):
 
 
 # ==========================================
-# FLOATCHAT RAG
+# RETRIEVAL (no LLM involved)
 # ==========================================
-
-def ask_floatchat(query: str):
-
-    """
-    Question
-        ↓
-    ChromaDB Retrieval
-        ↓
-    Retrieved Profiles
-        ↓
-    Gemini Scientific Reasoning
-        ↓
-    Explainable Ocean Intelligence
-    """
-
-    # --------------------------------------
-    # Retrieve Context
-    # --------------------------------------
+def retrieve(query: str):
 
     # ==========================================
     # METADATA FILTERING
@@ -106,6 +74,33 @@ def ask_floatchat(query: str):
             query_texts=[query],
             n_results=5
         )
+
+    return results
+
+
+# ==========================================
+# FLOATCHAT RAG
+# ==========================================
+
+def ask_floatchat(query: str):
+
+    """
+    Question
+        ↓
+    ChromaDB Retrieval
+        ↓
+    Retrieved Profiles
+        ↓
+    Gemini Scientific Reasoning
+        ↓
+    Explainable Ocean Intelligence
+    """
+
+    # --------------------------------------
+    # Retrieve Context
+    # --------------------------------------
+
+    results = retrieve(query)
 
     retrieved_ids = results["ids"][0]
     retrieved_docs = results["documents"][0]
@@ -166,10 +161,10 @@ Provide a structured scientific explanation.
 """
 
     # --------------------------------------
-    # Gemini Response
+    # Gemini Response (optional)
     # --------------------------------------
 
-    response = generate_answer(prompt)
+    answer = llm_client.generate(prompt)
 
     # --------------------------------------
     # Return Results
@@ -178,7 +173,7 @@ Provide a structured scientific explanation.
 
     top_float, top_cycle = top_profile.rsplit("_", 1)
     return {
-        "answer": response.text,
+        "answer": answer,
         "sources": retrieved_ids,
         "documents": retrieved_docs,
         "distances": retrieved_distances,

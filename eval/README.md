@@ -14,12 +14,12 @@
 
 ## Run
 
-    python eval/reference.py                        # rebuild questions.jsonl
-    python eval/record_baseline.py --retrieval-only # no Gemini calls
-    $env:GEMINI_API_KEY = "..."                     # PowerShell
-    python eval/record_baseline.py                  # 45 Gemini calls
+    python eval/reference.py         # rebuild questions.jsonl
+    python eval/record_baseline.py   # parser and retrieval only
+    python -m unittest discover -s tests -t .   # mocked; no key needed
 
-`GEMINI_MODEL` overrides the model set in `config.py`.
+No API key is needed and no Gemini call is made. Generated answers are not part
+of the Phase 0 baseline.
 
 ## Reference rules
 
@@ -36,12 +36,12 @@ KI-06), so some v1 errors come from the data rather than the answer.
 
 ## Baseline
 
-`results/baseline_v1_retrieval.jsonl` holds parser output and retrieved IDs.
-It has no LLM answers.
+`results/baseline_v1.jsonl` holds parser output, retrieved IDs, latency and
+errors. It has no generated answers.
 
 - Parser: 3 of 5 pass (q43 and q45 fail).
-- Retrieval: mean precision@5 is 0.52 over 15 questions; q39 crashes.
+- Retrieval: mean precision@5 is 0.52 over 15 questions; q39 returns nothing (the app crashes).
 - Retrieved IDs vary between runs (KI-09), so this file is one sample.
   Compare precision, not exact IDs.
 
-No automatic scoring of answers yet.
+Scoring is not automated yet.
