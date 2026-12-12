@@ -1,20 +1,27 @@
 import os
+import sys
+from pathlib import Path
+
 import chromadb
 import plotly.express as px
-import google.generativeai as genai
+from google import genai
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+
+from config import GEMINI_MODEL
 
 
 # ==========================================
 # GEMINI CONFIGURATION
 # ==========================================
 
-genai.configure(
-    api_key=os.getenv("GEMINI_API_KEY")
-)
-
-model = genai.GenerativeModel(
-    "gemini-2.5-flash"
-)
+def generate_answer(prompt):
+    # Created per call so the app can start without an API key.
+    gemini = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+    return gemini.models.generate_content(
+        model=GEMINI_MODEL,
+        contents=prompt
+    )
 
 
 # ==========================================
@@ -162,9 +169,7 @@ Provide a structured scientific explanation.
     # Gemini Response
     # --------------------------------------
 
-    response = model.generate_content(
-        prompt
-    )
+    response = generate_answer(prompt)
 
     # --------------------------------------
     # Return Results

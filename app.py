@@ -1,5 +1,8 @@
 import streamlit as st
+import os
 
+os.environ["USE_TF"] = "0"
+os.environ["USE_FLAX"] = "0"
 # -----------------------------
 # CORE IMPORTS
 # -----------------------------

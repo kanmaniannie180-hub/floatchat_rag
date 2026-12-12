@@ -1,7 +1,9 @@
-import google.generativeai as genai
+import os
 
-genai.configure(api_key="AIzaSyDIMDdbVm0h4nMEL-nUwzgnPb1UdFKgNNU")
+from google import genai
 
-for model in genai.list_models():
-    if "generateContent" in model.supported_generation_methods:
+client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+
+for model in client.models.list():
+    if "generateContent" in (model.supported_actions or []):
         print(model.name)

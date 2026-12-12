@@ -4,3 +4,4 @@ __pycache__/
 .streamlit/
 node_modules/
 data/processed/*.parquet
+.venv/

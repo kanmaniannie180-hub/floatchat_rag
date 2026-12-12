@@ -5,4 +5,4 @@ plotly
 pyarrow
 chromadb
 sentence-transformers
-google-generativeai
+google-genai

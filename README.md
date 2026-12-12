@@ -58,7 +58,7 @@ Top-K Ocean Profiles
 ↓
 Retrieved Evidence
 ↓
-Gemini 2.5 Flash
+Gemini
 ↓
 Scientific Explanation
 
@@ -99,7 +99,7 @@ flowchart TD
 
     R --> S[Retrieved Evidence]
 
-    S --> T[Gemini 2.5 Flash]
+    S --> T[Gemini]
 
     T --> U[Scientific Reasoning]
 
@@ -269,7 +269,7 @@ for semantic retrieval.
 
 ### AI / ML
 
-* Gemini 2.5 Flash
+* Gemini (model set by `GEMINI_MODEL`, see `config.py`)
 * ChromaDB
 * Sentence Transformers
 * Retrieval-Augmented Generation (RAG)
