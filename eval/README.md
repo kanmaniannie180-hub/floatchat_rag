@@ -108,3 +108,63 @@ prefix of the top 8). Ties are broken by corpus order, so results repeat exactly
 Models: all-MiniLM-L6-v2 and cross-encoder/ms-marco-MiniLM-L6-v2, both Apache-2.0,
 ONNX Runtime on CPU (4 threads), pinned in `models/MANIFEST.json`.
 The embedding model keeps at most 256 tokens; the cross-encoder 512 for query and chunk.
+
+# Phase 3 benchmark (stage 3): 150 questions
+
+Files: `questions_v2.jsonl` (150), `profile_retrieval.jsonl` (15, separate),
+`heldout_ids.txt` (frozen), builder `python -m eval.build_questions [--check]`.
+The original 50-question `questions.jsonl` is unchanged.
+
+| Category | Questions | Development | Held out | Reference |
+|---|---|---|---|---|
+| concept | 50 | 17 | 33 | relevant chunk IDs (stage 4, draft until you approve) |
+| numeric | 60 | 20 | 40 | computed from the raw NetCDF with the rules above |
+| mixed | 25 | 8 | 17 | a data value as for numeric, plus relevant chunk IDs for the concept part |
+| unanswerable | 15 | 5 | 10 | the system should decline, with the reason |
+
+- **Reused:** the 25 numeric and 5 unanswerable questions of the first benchmark,
+  with their references byte-identical (a test compares them). The 5 parser commands are
+  not part of the 150. The 15 retrieval questions are the separate `profile_retrieval` set
+  (below), with references unchanged.
+- **New numeric (35):** 30 independent questions and 5 paraphrases of legacy questions
+  (same reference, same side of the split). Wording is varied on purpose: terse,
+  conversational and formal. References use the helpers in `eval/reference.py`.
+- **Unanswerable (15):** 8 ask about years 2010 to 2022 (the data has profiles only in
+  2002 to 2009 and 2023 to 2026), with different variables, regions and phrasings; the other 7
+  are other gaps: oxygen, chlorophyll, the North Pacific, 1995, a nonexistent float
+  (legacy), a cycle that does not exist, and a forecast.
+- **Mixed (25):** a manual question plus a data question in one sentence, for example a
+  `DATA_MODE` definition plus a count of profiles in that mode.
+
+## How the concept and mixed questions were written
+
+They were written by hand from the manuals' section structure (the section list and
+a reading of the relevant passages). **No retriever was run on any concept or mixed
+question before it was written, and none was tuned afterwards.** Each carries the
+manual section(s) it was written from in `topic`, which is not a label.
+
+Two styles, tagged in `style`, kept balanced on purpose:
+
+| | exact-term | everyday wording | paraphrase pairs |
+|---|---|---|---|
+| concept (50) | 25 | 25 | 5 pairs (one of each style per pair) |
+| mixed (25) | 13 | 12 | 3 pairs |
+
+"Exact" questions use the manuals' own terms (flag numbers, `DATA_MODE`, `PSAL`,
+`JULD`, test names). "Everyday" questions describe the same kind of idea without those
+terms. Both sides of the split have the same balance within one question.
+
+## The split is frozen
+
+`heldout_ids.txt` lists the 100 held-out ids with the SHA-256 of each question's text.
+It was committed (`bcbf44d`) before any relevance label or retrieval metric existed.
+The split is by group, so a question and its paraphrases are always on the same side,
+and it is seeded (`SPLIT_SEED` in `build_questions.py`). Tune only on the 50
+development questions. Changing a held-out question or the list fails
+`tests/test_benchmark_v2.py`.
+
+## profile_retrieval
+
+The 15 legacy retrieval questions ("Find profiles with low salinity in the Bay of
+Bengal.") are kept as their own set with their references unchanged. Stage 5 will run
+all four retrievers on them and compare precision@5 with the v1 baseline.
