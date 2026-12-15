@@ -26,6 +26,7 @@ def parse_query(
         "cycle": None,
         "compare": False,
         "compare_cycles": [],
+        "unknown_float": None,
         "confidence": 40,
         "reasoning": [],
         "raw_query": query
@@ -51,6 +52,13 @@ def parse_query(
             result["float_id"] = fid
             result["confidence"] += 25
             result["reasoning"].append(f"Explicit float ID detected: {fid}")
+        else:
+            # KI-20: a float that does not exist is reported, never replaced
+            # by the float selected in the sidebar.
+            result["intent"] = "unknown_float"
+            result["unknown_float"] = fid
+            result["reasoning"].append(f"Float {fid} is not in the dataset.")
+            return result
 
     if result["float_id"] is None:
         for fid in float_ids:
@@ -81,7 +89,9 @@ def parse_query(
     # -----------------------------
     # 4. LATEST PROFILE
     # -----------------------------
-    latest_match = re.search(r'latest profile(?: for float (\d+))?', q)
+    # KI-19: also "latest temperature profile" / "latest salinity profile"
+    latest_match = re.search(
+        r'latest (?:(?:temperature|salinity) )?profile(?: for float (\d+))?', q)
     if latest_match:
         result["intent"] = "latest_profile"
 
@@ -153,7 +163,11 @@ def parse_query(
     # -----------------------------
     # 8. GENERIC CYCLE DETECTION
     # -----------------------------
-    cycles = extract_numbers(q)
+    # KI-18: the float ID must not be read as a cycle number.
+    q_without_float = re.sub(r'float\s+\d+', ' ', q)
+    if result["float_id"]:
+        q_without_float = q_without_float.replace(str(result["float_id"]), ' ')
+    cycles = extract_numbers(q_without_float)
 
     if len(cycles) == 1:
         result["cycle"] = cycles[0]
@@ -199,6 +213,9 @@ def build_system_response(parsed: Dict[str, Any]) -> str:
 
     if intent == "float_trajectory":
         return f"Showing trajectory for Float {parsed['float_id']}."
+
+    if intent == "unknown_float":
+        return f"Float {parsed['unknown_float']} is not in the dataset."
 
     if intent == "latest_profile":
         return (

@@ -107,6 +107,13 @@ def ask_floatchat(query: str):
     retrieved_distances = results["distances"][0]
     retrieved_metadata = results["metadatas"][0]
 
+    if not retrieved_ids:  # KI-12: e.g. a region filter no document matches
+        return {
+            "answer": "No matching documents.",
+            "sources": [], "documents": [], "distances": [], "metadata": [],
+            "top_float": None, "top_cycle": None, "top_profiles": [],
+        }
+
     context = "\n\n".join(
         retrieved_docs
     )

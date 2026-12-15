@@ -52,6 +52,8 @@ Documents are 390-443 tokens; `all-MiniLM-L6-v2` reads 256.
 No keyword search, fusion or reranking; numeric conditions are not applied.
 
 ### KI-12 Maldives questions crash
+*Fixed in Phase 2: `ask_floatchat` returns "No matching documents." when nothing is retrieved; the planner path treats Maldives as an ordinary region.*
+
 `rag/gemini_rag.py:56` filters on a region no document has, then line 122 reads
 the first of zero results (`IndexError`).
 
@@ -63,6 +65,8 @@ the first of zero results (`IndexError`).
 1,775 of 1,882 documents say "Strong Thermocline Present".
 
 ### KI-15 Region boxes and thresholds disagree
+*Phase 2 adds one set of boxes, `db/regions.py` (Arabian Sea 60-75 E, the benchmark boxes), used by the planner and SQL. `core/region_classifier.py` and the app are unchanged: the app uses 50 E for the Arabian Sea and adds two regions the benchmark does not have. To be fixed in Phase 5, when the UI moves to the API.*
+
 The Arabian Sea starts at 60°E in `rag/build_documents.py:56` and at 50°E in
 `core/region_classifier.py:19`. High salinity is >36 for anomalies and >35.5 for
 salinity events.
@@ -76,13 +80,19 @@ Only one of the six folders in `rag/chroma_db` is the live vector segment.
 ## Query parser
 
 ### KI-18 Float IDs are read as cycle numbers
+*Fixed in Phase 2 (`core/query_engine.py`).*
+
 "show temperature of float 1900121" gives cycle 1900121 (benchmark q45).
 
 ### KI-19 "Show latest temperature profile" is not recognised
+*Fixed in Phase 2 (`core/query_engine.py`).*
+
 The UI suggests it, but `core/query_engine.py:84` only matches "latest profile"
 (benchmark q43).
 
 ### KI-20 Unknown floats are silently replaced
+*Fixed in Phase 2 (`core/query_engine.py`).*
+
 "show float 999" shows the float selected in the sidebar.
 
 ## User interface

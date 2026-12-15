@@ -1,3 +1,5 @@
 pg8000
 netCDF4
 numpy
+pydantic>=2
+pandas

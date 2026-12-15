@@ -39,6 +39,13 @@ class RagWithoutLlmTest(unittest.TestCase):
         self.rag.retrieve("salinity in the Arabian Sea")
         self.assertEqual(self.collection.query.call_args.kwargs["where"], {"region": "Arabian Sea"})
 
+    def test_no_matching_documents_does_not_crash(self):       # KI-12 (Maldives)
+        self.collection.query.return_value = {"ids": [[]], "documents": [[]], "distances": [[]],
+                                              "metadatas": [[]]}
+        result = self.rag.ask_floatchat("profiles near the Maldives")
+        self.assertEqual(result["answer"], "No matching documents.")
+        self.assertEqual((result["sources"], result["top_profiles"]), ([], []))
+
 
 if __name__ == "__main__":
     unittest.main()
