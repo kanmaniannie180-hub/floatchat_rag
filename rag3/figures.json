@@ -1,0 +1,17 @@
+{
+  "_note": "Hand transcription of image-only figure pages that have no text layer, read from the embedded page images. Rule: every manual page whose only content is one embedded raster image gets one entry here; the entry text is appended to the corpus as its own section. Faded boxes in qc p59 were partly hard to read; wording there is best effort.",
+  "figures": [
+    {
+      "source": "qc",
+      "page": 59,
+      "section": "3.5.7 Summary flowchart of salinity delayed-mode procedures",
+      "text": "Flowchart: Argo salinity sensor drift and offset QC procedures. Step 1: manual evaluation to detect anomalies on the relative profile, such as spikes, that are not detected in RT; remove anomalies that may skew the drift/offset correction. Anomalous data: do not use in least squares fit; set PSAL_ADJUSTED = FillValue, PSAL_ADJUSTED_ERROR = FillValue, PSAL_ADJUSTED_QC = 4. Other data: use in least squares fit. Next: use accepted methods and a reference database, split the series and select an appropriate length for the sliding window, to calculate recommended salinity adjustments. Next: PI evaluation: consider long time series and other supporting information to determine whether sensor malfunction has happened. Outcome A: no sensor error has been detected, or sensor drift and/or offset is not significant (less than max of 2 x statistical uncertainty and instrument accuracy): no adjustment needed; PSAL_ADJUSTED = PSAL (original value), PSAL_ADJUSTED_ERROR = max of the adjustment error term and 0.01, or uncertainty provided by the PI, PSAL_ADJUSTED_QC = 1, 2 or 3. Outcome B: sensor drift and/or offset has been detected and is significant (greater than max of 2 x statistical uncertainty and instrument accuracy): apply adjustment, or declare unadjustable. If adjusted: PSAL_ADJUSTED = value recommended by statistical analyses or provided by the PI, PSAL_ADJUSTED_ERROR = max of the adjustment error term and 0.01 or uncertainty provided by the PI, PSAL_ADJUSTED_QC = 1, 2 or 3. If unadjustable: PSAL_ADJUSTED = FillValue, PSAL_ADJUSTED_ERROR = FillValue, PSAL_ADJUSTED_QC = 4."
+    },
+    {
+      "source": "qc",
+      "page": 70,
+      "section": "3.6.5 Summary: decision tree for how to treat salinity sensor drift",
+      "text": "Decision tree for how to treat salinity sensor drift. Question 1: delta S detected, sensor drift? No: good data, no adjustment needed, natural variability. Yes: question 2. Question 2: good profile-to-profile stability? No: bad data, not adjustable. Yes: question 3. Question 3: is delta S vertically uniform? No: bad data, not adjustable. Yes: adjustable data."
+    }
+  ]
+}

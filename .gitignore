@@ -10,3 +10,8 @@ data/processed/*.parquet
 
 # Reference PDFs (see docs/reference/SOURCES.md)
 docs/reference/*.pdf
+
+# Phase 3
+models/*
+!models/MANIFEST.json
+data/text_corpus/chunks.jsonl

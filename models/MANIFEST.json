@@ -1,0 +1,30 @@
+{
+  "all-MiniLM-L6-v2": {
+    "files": {
+      "tokenizer.json": {
+        "bytes": 466247,
+        "sha256": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037",
+        "url": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41/tokenizer.json"
+      }
+    },
+    "license": "apache-2.0",
+    "license_url": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2",
+    "repo": "sentence-transformers/all-MiniLM-L6-v2",
+    "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "role": "dense embeddings"
+  },
+  "ms-marco-MiniLM-L6-v2": {
+    "files": {
+      "tokenizer.json": {
+        "bytes": 711396,
+        "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+        "url": "https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2/resolve/233902d25c440f23af6f7d6e94d2946bac0bee0a/tokenizer.json"
+      }
+    },
+    "license": "apache-2.0",
+    "license_url": "https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2",
+    "repo": "cross-encoder/ms-marco-MiniLM-L6-v2",
+    "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+    "role": "cross-encoder reranker"
+  }
+}
