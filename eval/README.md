@@ -93,3 +93,18 @@ Profile summaries are rebuilt from `views/data/raw/*.nc` with the QC rules above
 levels sorted by pressure, one chunk per profile (all 1,956), including profiles
 with no good levels. They replace the v1 summaries in `rag/documents.pkl` (1,882
 documents, some text garbled), which are not used.
+
+## Retrievers (stage 2)
+
+    .venv\Scripts\python -m rag3.models fetch all     # ONNX models, SHA-256 checked against models/MANIFEST.json
+    .venv\Scripts\python -m rag3.index build          # embed all chunks (about 1 minute)
+    .venv\Scripts\python -m unittest tests.test_rag3_retrievers
+
+`rag3/retrievers.py`: `dense` (exact brute-force cosine over all vectors),
+`bm25` (Okapi, k1 1.5, b 0.75, fixed), `hybrid` (BM25 and dense, top 30 each,
+Reciprocal Rank Fusion k = 60) and `hybrid_rerank` (hybrid top 30 re-scored by the
+cross-encoder; best 5 is the headline, best 8 is also reported, and the top 5 is a
+prefix of the top 8). Ties are broken by corpus order, so results repeat exactly.
+Models: all-MiniLM-L6-v2 and cross-encoder/ms-marco-MiniLM-L6-v2, both Apache-2.0,
+ONNX Runtime on CPU (4 threads), pinned in `models/MANIFEST.json`.
+The embedding model keeps at most 256 tokens; the cross-encoder 512 for query and chunk.
