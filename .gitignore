@@ -7,3 +7,6 @@ data/processed/*.parquet
 .venv/
 
 .vscode/
+
+# Reference PDFs (see docs/reference/SOURCES.md)
+docs/reference/*.pdf

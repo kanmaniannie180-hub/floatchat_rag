@@ -11,6 +11,28 @@ Google API keys are in earlier versions of `rag/gemini_rag.py` and
 hardcoded in an uncommitted copy of `rag/gemini_rag.py`. Phase 0 removes the key
 from the current files only. **Every exposed key must be revoked.**
 
+**Full-history scan (2026-12-15, `git rev-list --all`, 15 commits, all branches,
+tags and `origin/main`; pattern `AIza` + 35 key characters; values not recorded).**
+Exactly one distinct key string is present, in 5 commits, all of which are
+reachable from `main` and `origin/main` (so it is on the remote) and therefore
+from every branch. The current working tree, including ignored files, has none.
+
+| Commit | Date | File | First 4 chars (all Google keys start `AIza`) |
+|---|---|---|---|
+| 0c66c96 | 2026-06-22 | rag/gemini_rag.py, rag/run_tests.py | AIza |
+| 544eb4a | 2026-06-22 | rag/gemini_rag.py, rag/run_tests.py | AIza |
+| 7c16796 | 2026-06-22 | rag/gemini_rag.py, rag/run_tests.py | AIza |
+| 7460e2b | 2026-07-04 | rag/run_tests.py | AIza |
+| 1ce8a92 | 2026-07-04 | rag/run_tests.py (merge; tagged `v1-baseline`) | AIza |
+
+Tag `v1-baseline` (1ce8a92) contains it. Commits from `d666300` (Phase 0) onward,
+including `phase-0`, `phase-1` and `phase-2`, do not contain it in their trees but
+still contain it in their history. The scan found only one key string, so any
+separate key that existed only in the uncommitted copy was never committed (it
+cannot be confirmed here). History has not been rewritten;
+revoking the key is the fix, and a rewrite would not remove copies already on
+GitHub.
+
 ### KI-02 No limits on LLM calls
 The question box has no length limit or rate limit (`views/assistant.py`).
 
