@@ -42,7 +42,7 @@ REPORT = RESULTS / "retrieval_report.md"
 CORRECTIONS = HERE / "label_corrections.jsonl"
 BASELINE = RESULTS / "baseline_v1.jsonl"
 
-PROVISIONAL = "provisional: labels are AI-checked, human-reviewed on 10 questions"
+PROVISIONAL = "provisional: labels are AI-checked, not yet human-reviewed"
 NAMES = ["dense", "bm25", "hybrid", "hybrid_rerank"]
 DEPTH = 30          # results requested from the three first-stage retrievers
 RERANK_DEPTH = 8    # the reranker returns at most 8; its top 5 is the headline

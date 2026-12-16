@@ -1,6 +1,6 @@
 # Retrieval results
 
-**provisional: labels are AI-checked, human-reviewed on 10 questions**
+**provisional: labels are AI-checked, not yet human-reviewed**
 
 Values are means with 95% bootstrap intervals (10,000 resamples of question groups; a paraphrase pair is one group). There are many comparisons here and no correction for that, so a single `*` near zero may be chance. Intervals cover which questions were asked, not labelling errors.
 
@@ -162,7 +162,7 @@ mixed (17 questions)
 
 ## Profile retrieval (15 questions, profile summaries only)
 
-**provisional: labels are AI-checked, human-reviewed on 10 questions** (these 15 use computed reference sets, not the chunk labels).
+**provisional: labels are AI-checked, not yet human-reviewed** (these 15 use computed reference sets, not the chunk labels).
 
 A random top 5 would score 0.091 on average.
 

@@ -197,10 +197,10 @@ Limits:
 - Both labellers are Claude, so they can share the same mistakes. This is not a human check.
 - The reconciliation was done by the session that wrote the drafts, not by a third party.
 - `c01` and `c04` were exposed to retriever results during stage 2 (see above).
-- Human review covers only the 10 questions in `eval/spot_check.md`
-  (`c01 c04 c11 c25 c27 c42 m03 m04 m20 m21`), and `human_reviewed` stays false until that
-  review is done. These were picked by hand, not at random, so they do not give an
-  error rate for the rest.
+- No human review yet. `eval/spot_check.md` lists 10 questions for one
+  (`c01 c04 c11 c25 c27 c42 m03 m04 m20 m21`); `human_reviewed` stays false until it is
+  done. They were picked by hand, not at random, so they will not give an error rate for
+  the rest.
 
 ## Stage 5: retrieval and planner results
 
@@ -215,9 +215,10 @@ the first run are saved in `results/labels_snapshot.json`, and a test fails if
 `label_corrections.jsonl` (date, question id, chunks added and removed, reason); the report
 then shows the metrics before and after. Nothing was tuned, on either split.
 
-**All retrieval numbers are provisional: labels are AI-checked, human-reviewed on 10
-questions.** That wording is the project owner's. The spot-check outcome has not been
-recorded in the repository, so the label flags still say `human_reviewed: false`.
+**All retrieval numbers are provisional: labels are AI-checked, not yet human-reviewed.**
+The spot check in `spot_check.md` has not been done, so every label says
+`human_reviewed: false`. The first stage 5 commit wrongly said 10 questions had been
+reviewed; no label, question or number differs.
 
 Full tables with intervals: `results/retrieval_report.md`. Held-out set, 50 questions,
 95% intervals in brackets; best possible P@5 is below 1 (see the report).

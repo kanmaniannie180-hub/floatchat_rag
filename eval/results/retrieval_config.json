@@ -63,7 +63,7 @@
   "rerank_depth": 8,
   "rrf_k": 60
  },
- "status": "provisional: labels are AI-checked, human-reviewed on 10 questions",
+ "status": "provisional: labels are AI-checked, not yet human-reviewed",
  "versions": {
   "numpy": "2.5.0",
   "onnxruntime": "1.27.0",
