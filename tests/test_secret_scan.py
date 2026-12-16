@@ -1,11 +1,13 @@
 """The secret scan, on a throwaway repository. The fake key is put together at run time,
 so no file in this repository contains anything that matches."""
 import contextlib
+import hashlib
 import io
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts import scan_secrets as scan
 
@@ -35,6 +37,14 @@ class SecretScanTest(unittest.TestCase):
             history = scan.scan_history(repo)
             self.assertEqual([h.split()[1] for h in history], ["a.py"])
             self.assertNotIn(FAKE, " ".join(history))
+
+    def test_only_the_exact_allowlisted_string_is_let_through(self):
+        allowed = {hashlib.sha256(FAKE.encode()).hexdigest()}
+        with mock.patch.object(scan, "ALLOWED", allowed):
+            self.assertFalse(scan.looks_like_key(f"key = '{FAKE}'".encode()))
+            for other in (FAKE[:-1] + "y", FAKE + "y", f"{FAKE} {FAKE[:-1]}y"):
+                self.assertTrue(scan.looks_like_key(other.encode()))
+        self.assertTrue(scan.looks_like_key(FAKE.encode()))
 
     def test_tracked_files_of_this_repository_are_clean(self):
         with contextlib.redirect_stdout(io.StringIO()):

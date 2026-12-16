@@ -394,7 +394,7 @@ python scripts/scan_secrets.py                    # tracked files and git histor
 
 No test calls Gemini. CI (`.github/workflows/ci.yml`) runs the suite against a Postgres service with the
 mock model; it does not build the text corpus, so the tests that need the corpus or index are skipped
-there. Its secret scan currently fails on this repository's history (KI-01 in `docs/known_issues.md`).
+there. Its secret scan allows one revoked key in the history (KI-01), by its hash, and nothing else.
 
 ---
 
@@ -421,7 +421,8 @@ What the evaluations in `eval/README.md` support is narrow. They do not show tha
   (including `fastapi` 0.168.1 and `opentelemetry-api` 1.46.1) were installed into the user-wide Python,
   which `.venv` also reads; `chromadb` then failed to import. `.venv` pins `fastapi==0.135.1` and
   `opentelemetry-api==1.42.1`. What installed them is not known.
-- **A key was committed to git history** (KI-01). Revoke it.
+- **A key was committed to git history** (KI-01). The owner reports it revoked and deleted; the string is still
+  in the history.
 - The other open issues are in `docs/known_issues.md` and `docs/phase4.md`.
 
 ---
