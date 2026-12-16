@@ -7,6 +7,7 @@ Concept clauses: hybrid retrieval plus reranker over the whole corpus, as evalua
 Data clauses: the planner and SQL, unchanged. Profile searches ("find profiles ..."):
 the same retriever over the profile summaries only.
 """
+import re
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -19,6 +20,25 @@ TOP_K = 5
 # Rule: lowest top score of an answerable development question (-3.97), rounded down, minus 1.
 # Weak by construction: answerable and unrelated scores overlap, so it only stops far misses.
 CONCEPT_THRESHOLD = -5.0
+
+# decline messages for the documentation search, which covers the whole corpus
+SEARCHED = "The Argo manuals and profile summaries were searched"
+NO_CLOSE_MATCH = SEARCHED + ", but no passage matched closely enough to answer from."
+NO_MATCH = SEARCHED + " and nothing was returned."
+
+LIST_WORDS = {"find", "list", "show", "search", "display", "which"}
+NUMBERS_ONLY = "The planner returns numbers, not lists of profiles or floats, so it declined."
+
+
+def planner_reason(question, decline):
+    """The planner's reason. A request for a list is named as one, not as a condition."""
+    if decline.code != "unsupported_operation" or not re.search(r"\b(profiles|floats)\b", question.lower()):
+        return decline.reason
+    words = re.findall(r"'([a-z0-9_ ]+)'", decline.reason)   # what the planner could not apply
+    if not any(w.split()[0] in LIST_WORDS for w in words):
+        return decline.reason
+    others = [f"'{w}'" for w in words if w.split()[0] not in LIST_WORDS]
+    return NUMBERS_ONLY + (f" It also cannot apply: {', '.join(others)}." if others else "")
 
 
 @dataclass(frozen=True)
@@ -77,7 +97,7 @@ class Pipeline:
             outcome = bundle.outcome = self.run_data(routed.data_query)
             plan, result = outcome.plan, outcome.result
             if plan.route == "decline":
-                bundle.declines.append(plan.decline.reason)
+                bundle.declines.append(planner_reason(routed.data_query, plan.decline))
             elif plan.route == "text":
                 bundle.route = "search" if routed.kind == "data" else routed.kind
                 bundle.chunks += self._evidence(
@@ -92,7 +112,12 @@ class Pipeline:
             if hits and (self.threshold is None or hits[0].score >= self.threshold):
                 bundle.chunks += self._evidence(hits, "concept")
             else:
-                bundle.declines.append("Nothing in the Argo manuals answers this well enough.")
+                reason = NO_CLOSE_MATCH if hits else NO_MATCH
+                if routed.kind == "mixed":
+                    reason = "For the documentation part: " + reason
+                else:
+                    reason += " No data query was run."
+                bundle.declines.append(reason)
         if bundle.route != "command" and not bundle.has_evidence:
             bundle.route = "decline"
             if not bundle.declines:

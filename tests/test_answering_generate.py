@@ -5,7 +5,7 @@ from unittest import mock
 
 from answering import checks
 from answering.__main__ import show
-from answering.generate import NO_EVIDENCE, generate, sql_block
+from answering.generate import generate, sql_block
 from rag import llm_client
 from tests.answering_fakes import TEXTS, declined_outcome, ok_outcome, pipeline
 
@@ -54,7 +54,7 @@ class GenerateTest(unittest.TestCase):
     def test_no_evidence_declines_without_calling_the_model(self):
         llm = mock_llm()
         bundle = pipeline(lambda t: declined_outcome()).gather("What was the oxygen for float 1900121?")
-        self.assertEqual(generate(bundle, llm).message, NO_EVIDENCE)
+        self.assertEqual(generate(bundle, llm).message, "I cannot answer this. not in the data")
         llm.generate.assert_not_called()
 
     def test_prompt_holds_the_question_and_chunks_only(self):

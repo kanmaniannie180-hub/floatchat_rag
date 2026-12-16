@@ -652,29 +652,14 @@ datasets with large language models.
 
 ### 💬 Example Questions
 
-Try asking questions such as:
+These two work in the current system (not the first version). Both were answered in the evaluation
+([evaluation README](eval/README.md)). With the default mock model the data value and the retrieved
+passages are real, and the answer text is a placeholder.
 
-```
-Show the deepest ocean profile.
-
-Find profiles near Sri Lanka.
-
-Compare temperature and salinity profiles.
-
-Show high salinity events.
-
-Which profile has the warmest surface temperature?
-
-Explain the retrieved ocean observations.
-
-Show thermocline characteristics.
-
-Find deep ocean profiles in the Indian Ocean.
-
-Compare retrieved profiles.
-
-Visualize the retrieved float locations.
-```
+| Question | Path | Tested |
+|---|---|---|
+| What was the temperature at the deepest level of float 1902669, cycle 3? | data: rule planner, then SQL | Tested: answered with the correct value by the planner and router runs (question `n04`). |
+| What is a float cycle in the Argo sense? | concept: search of the manuals | Tested: answered in the live run as the first half of mixed question `n2c06`, not as a question on its own. |
 
 ### Screenshots
 
