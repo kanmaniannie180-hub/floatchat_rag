@@ -190,17 +190,18 @@ development questions. Changing a held-out question or the list fails
 Agreement between draft and blind sets over 75 questions: 18 full matches, 57 partial,
 none without overlap. The evidence is in `eval/crosscheck_report.md`.
 
-Every label has status `ai_checked` and `human_reviewed: false`. Nothing is approved and
-there is no `eval/labels.jsonl`.
+Every label has status `ai_checked`. The labels of 10 of the 75 labelled questions have since had a human
+spot check (below). No batch is approved and there is no `eval/labels.jsonl`.
 
 Limits:
 - Both labellers are Claude, so they can share the same mistakes. This is not a human check.
 - The reconciliation was done by the session that wrote the drafts, not by a third party.
 - `c01` and `c04` were exposed to retriever results during stage 2 (see above).
-- No human review yet. `eval/spot_check.md` lists 10 questions for one
-  (`c01 c04 c11 c25 c27 c42 m03 m04 m20 m21`); `human_reviewed` stays false until it is
-  done. They were picked by hand, not at random, so they will not give an error rate for
-  the rest.
+- **Human spot check, 2026-12-16, done by the user:** the 10 questions in `spot_check.md`
+  (`c01 c04 c11 c25 c27 c42 m03 m04 m20 m21`), all found fine, no corrections; **no labels changed**.
+  `human_reviewed: true` for these 10 is recorded in `human_review.jsonl`. The flag in
+  `labels_draft.py` (frozen) and in files generated from it still says false. The questions were picked
+  by hand, not at random, so they give no error rate for the other 65, which are not human-reviewed.
 
 ## Stage 5: retrieval and planner results
 
@@ -215,10 +216,9 @@ the first run are saved in `results/labels_snapshot.json`, and a test fails if
 `label_corrections.jsonl` (date, question id, chunks added and removed, reason); the report
 then shows the metrics before and after. Nothing was tuned, on either split.
 
-**All retrieval numbers are provisional: labels are AI-checked, not yet human-reviewed.**
-The spot check in `spot_check.md` has not been done, so every label says
-`human_reviewed: false`. The first stage 5 commit wrongly said 10 questions had been
-reviewed; no label, question or number differs.
+**All retrieval numbers are provisional: the labels are AI-checked, and only 10 of 75 questions have had
+a human spot check** (2026-12-16, by the user, after these numbers were computed; no label changed, so no
+number differs). The first stage 5 commit wrongly said 10 questions had been reviewed before any had.
 
 Full tables with intervals: `results/retrieval_report.md`. Held-out set, 50 questions,
 95% intervals in brackets; best possible P@5 is below 1 (see the report).

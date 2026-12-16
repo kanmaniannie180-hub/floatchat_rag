@@ -434,7 +434,7 @@ What the evaluations in `eval/README.md` support is narrow. They do not show tha
 - **The answer checks have a blind spot.** They check that every sentence has a citation and every number
   is in a cited source. They cannot tell that a right number is attached to the wrong claim, or that a
   statement without a number is false. A passed answer can be wrong.
-- **Evaluation labels are AI-checked, not human-reviewed.**
+- **Evaluation labels are AI-checked.** A person has spot-checked only 10 of the 75 labelled questions.
 - **The rate limit is held in memory**, per process, and resets on restart. Behind Streamlit, all users
   share one client address and so one limit.
 - **No HTTPS yet.** Everything, the token included, travels as plain HTTP. The Docker stack publishes
