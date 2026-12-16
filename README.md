@@ -343,6 +343,11 @@ python -m uvicorn api.app:app
 `FLOATCHAT_LLM=live` is set in the process environment and `GEMINI_API_KEY` is available. There is no
 authentication, so do not expose it beyond the local machine.
 
+`POST /answer` allows 10 requests per 60 s per client (`FLOATCHAT_RATE_LIMIT`, `FLOATCHAT_RATE_WINDOW`).
+Answered and partial results are cached in memory for 3600 s, up to 256 entries (`FLOATCHAT_CACHE_TTL`,
+0 switches it off; `FLOATCHAT_CACHE_SIZE`). Restart the server after re-ingesting data. Request logs hold
+the question's length and a hash, never its text.
+
 ---
 
 ## 📈 Example RAG Workflow

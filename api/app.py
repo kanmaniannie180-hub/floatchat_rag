@@ -11,15 +11,27 @@ environment (a line in .env does not switch it on). Live also needs GEMINI_API_K
 (environment or .env); every live request is billed. There is no authentication: do not
 expose this beyond the local machine.
 
-Errors are {"error": {"code": ..., "message": ...}}. Questions and exception texts are
-not logged by this module.
+Errors are {"error": {"code": ..., "message": ...}}.
+
+Log: one JSON line per request (id, endpoint, status, latency, error code; for an
+accepted question also its length, a hash and whether the cache answered). The id is
+also in the X-Request-ID header. Question, answer and exception texts are not logged;
+uvicorn's access log is switched off because it records query strings.
+
+POST /answer is limited per client address and answered/partial results are cached in
+memory; settings and defaults are in api/limits.py. The cache key covers the question,
+corpus hash, LLM mode and commit, not the database contents: after re-ingesting data,
+restart the server or wait for entries to expire.
 """
+import hashlib
 import json
 import logging
 import os
 import subprocess
 import threading
-from contextlib import contextmanager
+import time
+import uuid
+from contextlib import asynccontextmanager, contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -32,6 +44,7 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.exceptions import HTTPException
 
 from answering.generate import generate
+from api.limits import AnswerCache, Config, RateLimiter, cache_key
 from answering.mock_llm import MockLlm
 from answering.pipeline import Pipeline
 from config import GEMINI_MODEL
@@ -42,6 +55,7 @@ MANIFEST = ROOT / "data" / "text_corpus" / "manifest.json"
 MODE_VARIABLE = "FLOATCHAT_LLM"
 MAX_QUESTION = 1000
 NO_DATABASE = "The database is not available. Start it with: docker compose up -d --wait"
+ENDPOINTS = ("/answer", "/health", "/version")     # other paths are not written to the log
 log = logging.getLogger("floatchat.api")
 
 
@@ -87,8 +101,9 @@ def check_database():
 
 
 @lru_cache(maxsize=1)
-def retrieval():
-    """The index and the ONNX models, loaded on the first question."""
+def retrieval(corpus):
+    """The index and the ONNX models, loaded on the first question and again if the
+    corpus hash changes."""
     from answering.retrieval import load
     return load()
 
@@ -102,7 +117,7 @@ def open_pipeline():
     try:
         ctx = PlannerContext.from_db(conn)
         try:
-            loaded = retrieval()
+            loaded = retrieval(corpus_hash())
         except Exception as error:
             log.error("retrieval index failed to load: %s", type(error).__name__)
             raise ApiError(503, "index_unavailable",
@@ -151,13 +166,32 @@ def corpus_hash():
 
 
 # ------------------------------------------------------------------ app
-def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=check_database):
-    """llm_mode: "mock" or "live"; by default FLOATCHAT_LLM, else "mock"."""
+def start_logging():
+    """Send the request lines to stderr, and stop uvicorn's access log."""
+    if not log.handlers:
+        log.addHandler(logging.StreamHandler())
+    log.setLevel(logging.INFO)
+    logging.getLogger("uvicorn.access").disabled = True
+
+
+@asynccontextmanager
+async def lifespan(app):
+    start_logging()
+    yield
+
+
+def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=check_database,
+               config=None, clock=time.monotonic):
+    """llm_mode: "mock" or "live"; by default FLOATCHAT_LLM, else "mock".
+    clock drives the rate limit and cache expiry."""
     mode = (llm_mode or os.environ.get(MODE_VARIABLE) or "mock").strip().lower()
     if mode not in ("mock", "live"):
         raise ValueError(f"{MODE_VARIABLE} must be 'mock' or 'live'")
     lock = threading.Lock()         # the tokenizers and models are shared between requests
     started_at = commit()           # the code that is running, not a later checkout
+    config = config or Config.from_env()
+    limiter = RateLimiter(config.rate_limit, config.rate_window, clock)
+    cache = AnswerCache(config.cache_ttl, config.cache_size, clock)
 
     def client():
         """The LLM client, or None when live was asked for and there is no key."""
@@ -170,15 +204,45 @@ def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=che
     def llm_status():
         return "not configured" if client() is None else mode
 
-    app = FastAPI(title="FloatChat API")
+    app = FastAPI(title="FloatChat API", lifespan=lifespan)
+
+    @app.middleware("http")
+    async def log_and_limit(request: Request, call_next):
+        started = time.perf_counter()
+        request_id = uuid.uuid4().hex
+        path = request.url.path
+        wait = None
+        if request.method == "POST" and path == "/answer":
+            wait = limiter.retry_after(request.client.host if request.client else "unknown")
+        if wait is not None:
+            request.state.error = "rate_limited"
+            response = JSONResponse(error_body("rate_limited", f"Too many requests. Try again in {wait} s."),
+                                    status_code=429, headers={"Retry-After": str(wait)})
+        else:
+            try:
+                response = await call_next(request)
+            except Exception as error:          # nothing may reach the server's traceback log
+                log.error("request %s failed: %s", request_id, type(error).__name__)
+                request.state.error = "internal_error"
+                response = JSONResponse(error_body("internal_error", "The request failed."), status_code=500)
+        response.headers["X-Request-ID"] = request_id
+        line = {"request_id": request_id, "endpoint": path if path in ENDPOINTS else "other",
+                "status": response.status_code,
+                "latency_ms": round(1000 * (time.perf_counter() - started), 1),
+                "error": getattr(request.state, "error", None)}
+        line.update(getattr(request.state, "question", {}))
+        log.info(json.dumps(line))
+        return response
 
     @app.exception_handler(ApiError)
     def api_error(request: Request, error: ApiError):
+        request.state.error = error.code
         return JSONResponse(error_body(error.code, error.message), status_code=error.status)
 
     @app.exception_handler(RequestValidationError)
     def invalid(request: Request, error: RequestValidationError):
         # the default body repeats the input back; this one does not
+        request.state.error = "invalid_request"
         return JSONResponse(error_body(
             "invalid_request", f'Send JSON {{"question": "..."}} with 1 to {MAX_QUESTION} characters.'),
             status_code=422)
@@ -186,19 +250,32 @@ def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=che
     @app.exception_handler(HTTPException)
     def http_error(request: Request, error: HTTPException):
         code = {404: "not_found", 405: "method_not_allowed"}.get(error.status_code, "http_error")
+        request.state.error = code
         return JSONResponse(error_body(code, str(error.detail)), status_code=error.status_code)
 
     @app.post("/answer")
-    def post_answer(body: Question):
+    def post_answer(body: Question, request: Request):
+        digest = hashlib.sha256(body.question.encode("utf8", "replace")).hexdigest()
+        request.state.question = {"question_length": len(body.question), "question_hash": digest[:16],
+                                  "cached": False}
         llm = client()
         if llm is None:
             raise ApiError(503, "llm_not_configured",
                            "Live answers were asked for but GEMINI_API_KEY is not set.")
         try:
+            corpus = corpus_hash()
+            key = cache_key(body.question, corpus, mode, started_at) if corpus else None
+            stored = cache.get(key) if key else None
+            if stored is not None:
+                request.state.question["cached"] = True
+                return dict(stored, cached=True)
             with lock, pipeline_factory() as pipeline:
                 bundle = pipeline.gather(body.question)
                 answer = None if bundle.route == "command" else generate(bundle, llm)
-                return jsonable_encoder(to_response(bundle, answer, mode))
+                response = jsonable_encoder(to_response(bundle, answer, mode))
+            if key:
+                cache.put(key, response)
+            return dict(response, cached=False)
         except ApiError:
             raise
         except pg8000.dbapi.Error as error:
