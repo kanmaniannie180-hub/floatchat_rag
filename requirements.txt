@@ -3,8 +3,7 @@ pandas
 numpy
 matplotlib
 plotly
-google-generativeai
+pyarrow
 chromadb
 sentence-transformers
-python-dotenv
-scikit-learn
+google-genai

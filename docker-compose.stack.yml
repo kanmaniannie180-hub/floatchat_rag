@@ -1,0 +1,94 @@
+# The whole application: database, one-shot data load, API (8100) and Streamlit (8501).
+# Separate from docker-compose.yml (the development database): its own project name, volume
+# and no database port, so it does not touch floatchat-db.
+#
+#   docker compose -f docker-compose.stack.yml up -d --build --wait
+#   docker compose -f docker-compose.stack.yml down -v
+#
+# Needs, on this machine, the gitignored models and search index (see README). The language
+# model is a mock; no Gemini key is passed to any container.
+#
+# The API needs a bearer token. Set FLOATCHAT_API_TOKEN in the shell before "up"; it is
+# handed to the api and ui containers at run time. There is no default, here or in the
+# image: without it POST /answer and GET /version answer 503 and the app sends nothing.
+name: floatchat-stack
+
+x-database-urls: &database-urls
+  FLOATCHAT_DATABASE_URL: postgresql://floatchat:${STACK_DB_PASSWORD:-local-stack-only}@db:5432/floatchat
+  FLOATCHAT_RO_DATABASE_URL: postgresql://floatchat_ro:${STACK_RO_PASSWORD:-local-stack-ro}@db:5432/floatchat
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: floatchat
+      POSTGRES_DB: floatchat
+      POSTGRES_PASSWORD: ${STACK_DB_PASSWORD:-local-stack-only}   # not published; letters and digits only
+      FLOATCHAT_RO_PASSWORD: ${STACK_RO_PASSWORD:-local-stack-ro}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # over TCP, so it is not ready while the first-run init server is still up
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U floatchat -d floatchat"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  ingest:
+    image: floatchat-api
+    build: &api-build
+      context: .
+      dockerfile: docker/Dockerfile
+      target: api
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-}
+    command: ["python", "-m", "db.ingest"]
+    environment: *database-urls
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: floatchat-api
+    build: *api-build
+    environment:
+      <<: *database-urls
+      FLOATCHAT_LLM: mock
+      FLOATCHAT_API_TOKEN:            # from the host environment; no default
+    volumes:
+      - ./models:/app/models:ro
+      - ./data/text_corpus:/app/data/text_corpus:ro
+    ports:
+      - "127.0.0.1:8100:8100"
+    depends_on:
+      ingest:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=5)"]
+      interval: 5s
+      timeout: 8s
+      retries: 20
+
+  ui:
+    image: floatchat-ui
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: ui
+    environment:
+      FLOATCHAT_API_URL: http://api:8100
+      FLOATCHAT_API_TOKEN:            # from the host environment; no default
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=5)"]
+      interval: 5s
+      timeout: 8s
+      retries: 20
+
+volumes:
+  pgdata:

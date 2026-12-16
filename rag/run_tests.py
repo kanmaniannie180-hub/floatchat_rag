@@ -1,7 +1,13 @@
-import google.generativeai as genai
+"""List available Gemini models."""
+import sys
+from pathlib import Path
 
-genai.configure(api_key="AIzaSyDIMDdbVm0h4nMEL-nUwzgnPb1UdFKgNNU")
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 
-for model in genai.list_models():
-    if "generateContent" in model.supported_generation_methods:
-        print(model.name)
+from rag import llm_client
+
+if not llm_client.is_configured():
+    sys.exit(llm_client.NOT_CONFIGURED)
+
+for name in llm_client.list_models():
+    print(name)

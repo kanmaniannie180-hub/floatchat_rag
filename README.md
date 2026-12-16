@@ -8,6 +8,9 @@ Developed for the Neural Nexus AI/ML Hackathon 2026.
 
 ---
 
+> **Status:** a prototype. Much of the description below is of the first version. See
+> [Known limitations](#️-known-limitations) before relying on any answer.
+
 ## 🚀 Problem Statement
 
 Oceanographic datasets contain thousands of profiles and hundreds of thousands of measurements.
@@ -58,7 +61,7 @@ Top-K Ocean Profiles
 ↓
 Retrieved Evidence
 ↓
-Gemini 2.5 Flash
+Gemini
 ↓
 Scientific Explanation
 
@@ -99,7 +102,7 @@ flowchart TD
 
     R --> S[Retrieved Evidence]
 
-    S --> T[Gemini 2.5 Flash]
+    S --> T[Gemini]
 
     T --> U[Scientific Reasoning]
 
@@ -112,11 +115,7 @@ flowchart TD
     W --> Z[Evidence Viewer]
     W --> AA[Scientific Explanation]
 ```
-##    Architecture Diagram
 
-<img width="1536" height="1024" alt="ChatGPT Image Jul 4, 2026, 09_50_10 PM" src="https://github.com/user-attachments/assets/1acad9b9-10d1-4541-bf71-2fd2676bfe26" />
-
----
 
 ## 🔥 Key Innovation
 
@@ -150,12 +149,6 @@ RAG Retrieval Layer
 Gemini Scientific Reasoning
 ↓
 Visualization & Insights
-
----
-
-## System workflow
-
-<img width="1536" height="1024" alt="ChatGPT Image Jul 4, 2026, 10_20_13 PM" src="https://github.com/user-attachments/assets/bc9ae168-2826-4099-887c-2b803ac140a5" />
 
 ---
 
@@ -279,7 +272,7 @@ for semantic retrieval.
 
 ### AI / ML
 
-* Gemini 2.5 Flash
+* Gemini (model set by `GEMINI_MODEL`, see `config.py`)
 * ChromaDB
 * Sentence Transformers
 * Retrieval-Augmented Generation (RAG)
@@ -328,21 +321,188 @@ FloatChat/
 
 ## ▶️ Running the Application
 
-Install dependencies:
+Python 3.13, Docker, and Poppler or Xpdf's `pdftotext` on PATH.
+
+### Install
 
 ```bash
-pip install -r requirements.txt
+python -m venv --system-site-packages .venv
+.venv\Scripts\python -m pip install -r docker/requirements-ci.txt     # use .venv/bin/python on Linux and macOS
+.venv\Scripts\python scripts/download_reference.py                     # the two Argo manuals (not in git)
+.venv\Scripts\python -m rag3.models fetch all                          # pinned ONNX models (not in git)
+.venv\Scripts\python -m rag3.corpus build                              # text corpus (not in git)
+.venv\Scripts\python -m rag3.index build                               # search index
 ```
 
-Launch:
+The committed corpus was built with `pdftotext` 4.00 (Xpdf). Other versions can give different chunks
+(Poppler 25.03 does), and then the evaluation labels no longer match. Check with
+`python -m rag3.corpus check`.
+
+### Database
 
 ```bash
-python -m streamlit run app.py
+copy .env.example .env          # set both passwords
+docker compose up -d --wait     # Postgres on 127.0.0.1:5433
+python -m db.ingest             # load views/data/raw
 ```
+
+### API token
+
+`POST /answer` and `GET /version` need a bearer token; `GET /health` is open and returns only a status and
+the LLM mode. Set `FLOATCHAT_API_TOKEN` in the environment of both the API and Streamlit (a line in
+`.env` is not read). **It is not the Gemini key.** Never reuse `GEMINI_API_KEY` for it: make up a
+separate random value, for example:
+
+```bash
+export FLOATCHAT_API_TOKEN=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+# PowerShell: $env:FLOATCHAT_API_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+curl -H "Authorization: Bearer $FLOATCHAT_API_TOKEN" http://127.0.0.1:8100/version
+```
+
+After 5 failed token checks in 60 s, a client gets 429 `auth_rate_limited` with `Retry-After`, even with
+the right token, until the failures age out (`FLOATCHAT_AUTH_FAIL_LIMIT`, `FLOATCHAT_AUTH_FAIL_WINDOW`).
+Clients are told apart by address; `--no-proxy-headers` stops a caller from faking it.
+
+The API's `/docs` page and `/openapi.json` are off by default. `FLOATCHAT_DOCS=on` turns both on, without
+a token.
+
+Use the same value in every terminal that needs it. Without a token the two endpoints answer 503
+`auth_not_configured`; with a wrong one, 401 `unauthorized`; and the Streamlit app sends nothing.
+
+### API and Streamlit (8100 and 8501)
+
+Run these with the virtual environment active. Port 8100 is used because 8000 is often taken.
+
+```bash
+python -m uvicorn api.app:app --port 8100 --no-proxy-headers
+# in a second terminal (PowerShell: $env:FLOATCHAT_API_URL="http://127.0.0.1:8100")
+FLOATCHAT_API_URL=http://127.0.0.1:8100 python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501
+```
+
+The default for `FLOATCHAT_API_URL` is `http://127.0.0.1:8100`; set it only if the API is elsewhere.
+The app sends the token to whatever answers at that address.
+
+The API has `POST /answer`, `GET /health` and `GET /version`. `POST /answer` allows 10 requests per 60 s
+per client (`FLOATCHAT_RATE_LIMIT`, `FLOATCHAT_RATE_WINDOW`). Answered and partial results are cached in
+memory for 3600 s, up to 256 entries (`FLOATCHAT_CACHE_TTL`, 0 switches it off; `FLOATCHAT_CACHE_SIZE`).
+The cache key includes a fingerprint of the database, so a cached answer is not returned after the data
+changes. Request logs hold the question's length and a hash, never its text.
+
+### Everything in Docker
+
+After the model, corpus and index steps above (they are mounted into the container, not copied into the
+image):
+
+```bash
+# FLOATCHAT_API_TOKEN must already be set in this shell; the stack has no default token
+docker compose -f docker-compose.stack.yml up -d --build --wait    # http://127.0.0.1:8501
+docker compose -f docker-compose.stack.yml down -v                 # removes this stack's containers and data
+```
+
+The stack has its own database and volume, separate from the development database above. It uses the
+mock model and passes no Gemini key to any container. The images and build cache need several GB of disk.
+
+### Mock by default, and live mode
+
+The language model is a **mock** unless live mode is asked for: answer text is then a placeholder, while
+retrieval and data values are real. For live answers, run the API outside Docker with `FLOATCHAT_LLM=live`
+set in the process environment and `GEMINI_API_KEY` in the environment or `.env`. A key alone, or
+`FLOATCHAT_LLM` in `.env`, does not switch it on. Every live question is billed.
+
+### Tests
+
+```bash
+docker compose up -d --wait                       # without the database, database tests are skipped
+python -m unittest discover -s tests -t .
+python scripts/scan_secrets.py                    # tracked files and git history
+```
+
+No test calls Gemini. CI (`.github/workflows/ci.yml`) runs the suite against a Postgres service with the
+mock model; it does not build the text corpus, so the tests that need the corpus or index are skipped
+there. Its secret scan allows one revoked key in the history (KI-01), by its hash, and nothing else.
+
+---
+
+## ⚠️ Known limitations
+
+What the evaluations in `eval/README.md` support is narrow. They do not show that answers are correct.
+
+- **Mixed questions get almost no data answers.** On the 12 v2 mixed questions (live run, graded by hand)
+  none was fully correct, 5 were partly correct, 4 were wrongly declined, and 3 were declined as designed,
+  2 of them for the wrong reason (`deploy/README.md`). On the 20 fresh planner questions, 4 were correct, 1 was a wrong number with no warning,
+  7 were wrongly declined and 8 declined by design.
+- **The answer checks have a blind spot.** They check that every sentence has a citation and every number
+  is in a cited source. They cannot tell that a right number is attached to the wrong claim, or that a
+  statement without a number is false. A passed answer can be wrong.
+- **Evaluation labels are AI-checked.** A person has spot-checked only 10 of the 75 labelled questions.
+- **The rate limit is held in memory**, per process, and resets on restart. Behind Streamlit, all users
+  share one client address and so one limit.
+- **No HTTPS yet.** Everything, the token included, travels as plain HTTP. The Docker stack publishes
+  its ports on 127.0.0.1 only; keep it that way until TLS is in front of it.
+- **One shared token** for every user, with no expiry, rotation or per-user record.
+- **The failed-attempt limit is per address and in memory.** Clients behind one address share it, so one
+  caller's bad tokens can lock out the others there; a restart clears it. `GET /health` is open.
+- **Old Streamlit visuals were removed** from the Assistant page when it moved to the API: temperature
+  and salinity plots of the top profile, the map and highlight cards, the debug table and similarity
+  distances.
+- **The local Python environment changed outside this project.** On 2026-12-16 at 18:52 packages
+  (including `fastapi` 0.168.1 and `opentelemetry-api` 1.46.1) were installed into the user-wide Python,
+  which `.venv` also reads; `chromadb` then failed to import. `.venv` pins `fastapi==0.135.1` and
+  `opentelemetry-api==1.42.1`. What installed them is not known.
+- **A key was committed to git history** (KI-01). The owner reports it revoked and deleted; the string is still
+  in the history.
+- The other open issues are in `docs/known_issues.md` and `docs/phase4.md`.
 
 ---
 
 ## 📈 Example RAG Workflow
+
+The first version of this project answered from ChromaDB profile search and Gemini. The application now
+routes a question to the manuals (hybrid search and reranker) or to SQL over the database, or both, and
+declines when it cannot apply every condition. The sections above the running instructions describe the
+first version where they mention ChromaDB.
+
+---
+
+## 🚀 Future Work
+
+* Region-aware retrieval
+* Ocean knowledge graph integration
+* Hybrid search (keyword + vector)
+* Multi-turn conversational memory
+* Advanced anomaly detection
+* Ocean research copilot
+* BGC float integration
+
+---
+
+## 🏁 Conclusion
+
+FloatChat-RAG transforms large-scale oceanographic measurements into explainable scientific intelligence through semantic retrieval, vector search, and AI-powered reasoning.
+
+### Final Statement
+
+"From raw ocean measurements to explainable ocean intelligence."
+
+---
+
+## First version (archived)
+
+The Phase 6 evaluation supersedes these old results: see the [evaluation README](eval/README.md).
+
+### Architecture diagram
+
+This diagram describes the first version (ChromaDB profile search and Gemini), not the current system.
+
+<img width="1536" height="1024" alt="ChatGPT Image Jul 4, 2026, 09_50_10 PM" src="https://github.com/user-attachments/assets/1acad9b9-10d1-4541-bf71-2fd2676bfe26" />
+
+### System workflow
+
+This workflow image describes the first version, not the current system.
+
+<img width="1536" height="1024" alt="ChatGPT Image Jul 4, 2026, 10_20_13 PM" src="https://github.com/user-attachments/assets/bc9ae168-2826-4099-887c-2b803ac140a5" />
+
+### 📈 Example answer
 
 Question:
 
@@ -365,12 +525,13 @@ All profiles indicate deep ocean conditions due to
 maximum observed pressures near 2000 dbar,
 corresponding to depths of approximately 2000 meters.
 ```
-# 🏆 Research Contributions
+
+### 🏆 Research Contributions
 
 FloatChat-RAG contributes a Retrieval-Augmented Ocean Intelligence
 framework for scientific exploration of ARGO oceanographic observations.
 
-## Key Contributions
+#### Key Contributions
 
 -   Developed a **Retrieval-Augmented Generation (RAG)** pipeline for
     oceanographic datasets using semantic search.
@@ -392,11 +553,9 @@ framework for scientific exploration of ARGO oceanographic observations.
     datasets** into structured documents suitable for semantic
     retrieval.
 
-------------------------------------------------------------------------
+### 📊 Experimental Results
 
-# 📊 Experimental Results
-
-## Dataset Statistics
+#### Dataset Statistics
 
   Metric                                                                 Value
   --------------------- ------------------------------------------------------
@@ -409,15 +568,15 @@ framework for scientific exploration of ARGO oceanographic observations.
   Vector Database                                                     ChromaDB
   LLM                                                         Gemini 2.5 Flash
 
-## Example Retrieval
+#### Example Retrieval
 
-### User Query
+##### User Query
 
 ``` text
 Show the deepest ocean profile
 ```
 
-### Retrieved Profile
+##### Retrieved Profile
 
 ``` text
 Float ID        : 1902670
@@ -426,7 +585,7 @@ Maximum Depth   : 2028.0 m
 Region          : Near Sri Lanka, Northern Indian Ocean
 ```
 
-### Scientific Explanation
+##### Scientific Explanation
 
 > The retrieved profile represents the deepest observed ocean conditions
 > among the retrieved candidates, reaching approximately **2028
@@ -434,7 +593,7 @@ Region          : Near Sri Lanka, Northern Indian Ocean
 > salinity remains relatively stable, reflecting characteristics of
 > deep-water masses within the Northern Indian Ocean.
 
-### Generated Visualizations
+##### Generated Visualizations
 
 -   Temperature vs Depth Profile
 -   Salinity vs Depth Profile
@@ -442,9 +601,7 @@ Region          : Near Sri Lanka, Northern Indian Ocean
 -   Ocean Profile Highlights
 -   Scientific Reasoning Panel
 
-------------------------------------------------------------------------
-
-# 🚀 Performance Highlights
+### 🚀 Performance Highlights
 
 Although FloatChat-RAG is primarily a scientific exploration platform
 rather than a predictive model, its architecture demonstrates efficient
@@ -459,15 +616,13 @@ semantic retrieval over large-scale oceanographic datasets.
   Data Processing      NetCDF → Scientific Documents
   Visualization        Streamlit + Plotly
 
-------------------------------------------------------------------------
-
-# 🌟 Novelty Highlights
+### 🌟 Novelty Highlights
 
 Unlike conventional chatbot-based assistants, FloatChat-RAG introduces
 an **evidence-grounded scientific retrieval workflow** specifically
 designed for oceanographic data.
 
-## Novel Aspects
+#### Novel Aspects
 
 -   Retrieval-Augmented Generation applied to ARGO ocean observations.
 -   Semantic search across scientific profiles instead of keyword-based
@@ -479,15 +634,13 @@ designed for oceanographic data.
 -   Interactive ocean intelligence dashboard combining retrieval,
     analytics, and AI reasoning.
 
-------------------------------------------------------------------------
-
-# 🔬 Research Significance
+### 🔬 Research Significance
 
 FloatChat-RAG demonstrates how Retrieval-Augmented Generation can
 support scientific discovery by bridging structured oceanographic
 datasets with large language models.
 
-## Potential Applications
+#### Potential Applications
 
 -   Marine Research
 -   Climate Change Analysis
@@ -496,158 +649,7 @@ datasets with large language models.
 -   Environmental Intelligence
 -   Decision Support Systems
 
-------------------------------------------------------------------------
-
-# 🏅 Repository Badges
-
-Place these immediately below your project title.
-
-``` markdown
-![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python)
-
-![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-red?logo=streamlit)
-
-![Gemini](https://img.shields.io/badge/LLM-Gemini%202.5%20Flash-blue)
-
-![ChromaDB](https://img.shields.io/badge/VectorDB-ChromaDB-success)
-
-![Sentence Transformers](https://img.shields.io/badge/Embeddings-all--MiniLM--L6--v2-orange)
-
-![RAG](https://img.shields.io/badge/RAG-Retrieval%20Augmented%20Generation-purple)
-
-![License](https://img.shields.io/badge/License-MIT-green)
-
-![Status](https://img.shields.io/badge/Status-Hackathon%20Project-brightgreen)
-```
-
-### Rendered Badges
-
--   🐍 Python 3.11
--   🔴 Streamlit Dashboard
--   🔵 Gemini 2.5 Flash
--   🟢 ChromaDB
--   🟠 Sentence Transformers
--   🟣 Retrieval-Augmented Generation
--   🟢 MIT License
--   🟢 Hackathon Project
-
----
-
-## 🚀 Future Work
-
-* Region-aware retrieval
-* Ocean knowledge graph integration
-* Hybrid search (keyword + vector)
-* Multi-turn conversational memory
-* Advanced anomaly detection
-* Ocean research copilot
-* BGC float integration
-
----
-# 🚀 Installation & Setup
-
-## 1. Clone the Repository
-
-```bash
-git clone https://github.com/kanmaniannie180-hub/floatchat_rag.git
-cd floatchat_rag
-```
-
----
-
-## 2. Create a Virtual Environment (Recommended)
-
-### Windows
-
-```bash
-python -m venv venv
-venv\Scripts\activate
-```
-
-### Linux / macOS
-
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
-
----
-
-## 3. Install Dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
----
-
-## 4. Configure the Gemini API Key
-
-Create a file named:
-
-```text
-.env
-```
-
-Add your Gemini API key:
-
-```env
-GEMINI_API_KEY=YOUR_GEMINI_API_KEY
-```
-
-You can obtain a free API key from:
-
-https://aistudio.google.com/app/apikey
-
----
-
-## 5. Prepare the Vector Database (Optional)
-
-If the ChromaDB vector database is not included, generate it by running:
-
-```bash
-python rag/build_documents.py
-
-python rag/create_vector_db.py
-```
-
-This will:
-
-- Parse ARGO NetCDF files
-- Generate scientific documents
-- Create embeddings
-- Build the ChromaDB vector database
-
----
-
-## 6. Launch FloatChat
-
-```bash
-streamlit run app.py
-```
-
-or
-
-```bash
-python -m streamlit run app.py
-```
-
----
-
-## 7. Open the Application
-
-After launching, Streamlit will display something similar to:
-
-```
-Local URL:
-http://localhost:8501
-```
-
-Open the URL in your browser.
-
----
-
-# 💬 Example Questions
+### 💬 Example Questions
 
 Try asking questions such as:
 
@@ -673,33 +675,7 @@ Compare retrieved profiles.
 Visualize the retrieved float locations.
 ```
 
----
-
-# 📁 Required Project Structure
-
-```
-FloatChat-RAG/
-│
-├── app.py
-├── requirements.txt
-├── .env
-│
-├── data/
-│
-├── rag/
-│   ├── build_documents.py
-│   ├── create_vector_db.py
-│   ├── gemini_rag.py
-│   ├── chroma_db/
-│   └── documents.pkl
-│
-├── views/
-├── core/
-├── assets/
-└── components/
-```
----
-## demo images
+### Screenshots
 
 <img width="1024" height="557" alt="image" src="https://github.com/user-attachments/assets/d08ae62a-f942-464e-a1f6-21867a8cb9b2" />
 
@@ -721,22 +697,10 @@ FloatChat-RAG/
 
 <img width="1024" height="589" alt="image" src="https://github.com/user-attachments/assets/74077aef-e002-4420-a6f7-d59c43d370b0" />
 
-
-
----
-
-# ⚠️ Notes
-
-- Python **3.10+** is recommended.
-- A valid **Gemini API Key** is required.
-- Ensure all required dependencies are installed before launching the application.
-- If the vector database is not present, generate it before querying the assistant.
-
-  ---
-## 🏁 Conclusion
+### 🏁 Conclusion
 
 FloatChat-RAG transforms large-scale oceanographic measurements into explainable scientific intelligence through semantic retrieval, vector search, and AI-powered reasoning.
 
-### Final Statement
+#### Final Statement
 
 "From raw ocean measurements to explainable ocean intelligence."

@@ -1,20 +1,12 @@
-import os
+import sys
+from pathlib import Path
+
 import chromadb
 import plotly.express as px
-import google.generativeai as genai
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 
-# ==========================================
-# GEMINI CONFIGURATION
-# ==========================================
-
-genai.configure(
-    api_key=os.getenv("GEMINI_API_KEY")
-)
-
-model = genai.GenerativeModel(
-    "gemini-2.5-flash"
-)
+from rag import llm_client
 
 
 # ==========================================
@@ -52,26 +44,9 @@ def detect_region(query):
 
 
 # ==========================================
-# FLOATCHAT RAG
+# RETRIEVAL (no LLM involved)
 # ==========================================
-
-def ask_floatchat(query: str):
-
-    """
-    Question
-        ↓
-    ChromaDB Retrieval
-        ↓
-    Retrieved Profiles
-        ↓
-    Gemini Scientific Reasoning
-        ↓
-    Explainable Ocean Intelligence
-    """
-
-    # --------------------------------------
-    # Retrieve Context
-    # --------------------------------------
+def retrieve(query: str):
 
     # ==========================================
     # METADATA FILTERING
@@ -100,10 +75,44 @@ def ask_floatchat(query: str):
             n_results=5
         )
 
+    return results
+
+
+# ==========================================
+# FLOATCHAT RAG
+# ==========================================
+
+def ask_floatchat(query: str):
+
+    """
+    Question
+        ↓
+    ChromaDB Retrieval
+        ↓
+    Retrieved Profiles
+        ↓
+    Gemini Scientific Reasoning
+        ↓
+    Explainable Ocean Intelligence
+    """
+
+    # --------------------------------------
+    # Retrieve Context
+    # --------------------------------------
+
+    results = retrieve(query)
+
     retrieved_ids = results["ids"][0]
     retrieved_docs = results["documents"][0]
     retrieved_distances = results["distances"][0]
     retrieved_metadata = results["metadatas"][0]
+
+    if not retrieved_ids:  # KI-12: e.g. a region filter no document matches
+        return {
+            "answer": "No matching documents.",
+            "sources": [], "documents": [], "distances": [], "metadata": [],
+            "top_float": None, "top_cycle": None, "top_profiles": [],
+        }
 
     context = "\n\n".join(
         retrieved_docs
@@ -159,12 +168,10 @@ Provide a structured scientific explanation.
 """
 
     # --------------------------------------
-    # Gemini Response
+    # Gemini Response (optional)
     # --------------------------------------
 
-    response = model.generate_content(
-        prompt
-    )
+    answer = llm_client.generate(prompt)
 
     # --------------------------------------
     # Return Results
@@ -173,7 +180,7 @@ Provide a structured scientific explanation.
 
     top_float, top_cycle = top_profile.rsplit("_", 1)
     return {
-        "answer": response.text,
+        "answer": answer,
         "sources": retrieved_ids,
         "documents": retrieved_docs,
         "distances": retrieved_distances,

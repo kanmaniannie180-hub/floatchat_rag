@@ -1,0 +1,24 @@
+services:
+  db:
+    image: postgres:17
+    container_name: floatchat-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: floatchat
+      POSTGRES_DB: floatchat
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      FLOATCHAT_RO_PASSWORD: ${FLOATCHAT_RO_PASSWORD:?set FLOATCHAT_RO_PASSWORD in .env}
+    ports:
+      # Bound to loopback only: reachable from this machine, not the network.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - floatchat-pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U floatchat -d floatchat"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  floatchat-pgdata:

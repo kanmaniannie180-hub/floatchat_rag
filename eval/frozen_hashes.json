@@ -1,0 +1,21 @@
+{
+ "taken_from": {
+  "6634703": "all but router_fresh",
+  "2942e47": "eval/router_fresh.jsonl"
+ },
+ "files": {
+  "eval/questions.jsonl": "1d0e2fd939795737cc86259b68c705416c53ea5ab18f18da09413635b7832973",
+  "eval/questions_v2.jsonl": "d81f0ec54e7144d4902fda941fe78fc42940dd17c681b4a8594ff6f57d670b9e",
+  "eval/profile_retrieval.jsonl": "5dfdbb435978ae944e9f968d8866b4f232b32113af1732935f763c7fe23a7b20",
+  "eval/heldout_ids.txt": "39c95056a01d8c2ca78aa4f2d1fe273501642a322a3aee0390d7b7bb836fdca8",
+  "eval/planner_fresh.jsonl": "d1ce752ab1656de71da631293bc4f255304796d191a470c7a194aa8345f82976",
+  "eval/planner_fresh_questions.json": "8c5a991bbb986f74f2aa730f0bf7d94a7436b796c04cf7c02bcfc9d75ffcdae3",
+  "eval/labels_draft.py": "ccddfcaf9568b3f3dc15bb31598a46c2bb6924f558b6d2dfa246e7db57dd0deb",
+  "eval/reference.py": "f8c6955dd342ce75162f22f5ce4ce191967927d12b9e865538c0d8fa4b2c0bb5",
+  "eval/results/labels_snapshot.json": "0dd2c112a4a408a7150514ae283af642bb4a3c30b90b45bdcc9dd5942dd256eb",
+  "eval/results/retrieval_rankings.jsonl": "f4ed2caeb05729da3717b0a508f45fb00c34c50654cede3a891d4e6e4385e55c",
+  "eval/results/baseline_v1.jsonl": "c1288668f54374cfb446ec3065ea456792f350f312f05ccdf5f68c2676a6e100",
+  "data/text_corpus/manifest.json": "6371bebd14348954aa795029b2af1c6074e379beaf9c37ccf6a9f76213a9f15e",
+  "eval/router_fresh.jsonl": "54181f814faff9a40b5f44ed4cd47b57e01cc1383c0dc9e29badb089cac1b4b0"
+ }
+}

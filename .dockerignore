@@ -1,0 +1,22 @@
+# Deny everything, then allow tracked source. .env, PDFs, models and the corpus never enter the context.
+**
+!docker/requirements-*.txt
+!config.py
+!app.py
+!api/**/*.py
+!answering/**/*.py
+!planner/**/*.py
+!db/**/*.py
+!db/schema.sql
+!rag3/**/*.py
+!rag3/figures.json
+!core/**/*.py
+!components/**/*.py
+!views/*.py
+!rag/llm_client.py
+!models/MANIFEST.json
+!data/text_corpus/manifest.json
+!views/data/raw/*.nc
+!views/data/processed/profiles_all.parquet
+!views/data/processed/measurements_all.parquet
+**/__pycache__

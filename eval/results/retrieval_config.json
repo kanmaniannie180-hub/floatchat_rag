@@ -1,0 +1,73 @@
+{
+ "bootstrap": {
+  "level": 0.95,
+  "reps": 10000,
+  "seed": 20261216,
+  "unit": "question group"
+ },
+ "corpus_hash": "5ba81d4c1c933f78447f53f967574d98c41e33347fc73dc68ac22a4638beadc3",
+ "labels_sha256": "f2d95917e047b09820c1194d55d4c337fcc563d70aa65b19c5202b2b9bd06080",
+ "machine": {
+  "processor": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+  "system": "Windows-11-10.0.26300-SP0"
+ },
+ "models": {
+  "all-MiniLM-L6-v2": {
+   "files": {
+    "onnx/model.onnx": {
+     "bytes": 90405214,
+     "sha256": "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452",
+     "url": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41/onnx/model.onnx"
+    },
+    "tokenizer.json": {
+     "bytes": 466247,
+     "sha256": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037",
+     "url": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41/tokenizer.json"
+    }
+   },
+   "license": "apache-2.0",
+   "license_url": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2",
+   "repo": "sentence-transformers/all-MiniLM-L6-v2",
+   "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+   "role": "dense embeddings"
+  },
+  "ms-marco-MiniLM-L6-v2": {
+   "files": {
+    "onnx/model.onnx": {
+     "bytes": 91011230,
+     "sha256": "5d3e70fd0c9ff14b9b5169a51e957b7a9c74897afd0a35ce4bd318150c1d4d4a",
+     "url": "https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2/resolve/233902d25c440f23af6f7d6e94d2946bac0bee0a/onnx/model.onnx"
+    },
+    "tokenizer.json": {
+     "bytes": 711396,
+     "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+     "url": "https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2/resolve/233902d25c440f23af6f7d6e94d2946bac0bee0a/tokenizer.json"
+    }
+   },
+   "license": "apache-2.0",
+   "license_url": "https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2",
+   "repo": "cross-encoder/ms-marco-MiniLM-L6-v2",
+   "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+   "role": "cross-encoder reranker"
+  }
+ },
+ "n_chunks": 2826,
+ "questions_sha256": "d81f0ec54e7144d4902fda941fe78fc42940dd17c681b4a8594ff6f57d670b9e",
+ "retrieval": {
+  "batch": 32,
+  "bm25_b": 0.75,
+  "bm25_k1": 1.5,
+  "depth": 30,
+  "onnx_threads": 4,
+  "pool": 30,
+  "rerank_depth": 8,
+  "rrf_k": 60
+ },
+ "status": "provisional: labels are AI-checked, not yet human-reviewed",
+ "versions": {
+  "numpy": "2.5.0",
+  "onnxruntime": "1.27.0",
+  "python": "3.13.14",
+  "tokenizers": "0.21.4"
+ }
+}
