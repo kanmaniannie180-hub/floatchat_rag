@@ -7,6 +7,21 @@ awake and online, with the API and the tunnel running.
 The language model is a **mock**: answers carry real evidence and data values, but the answer text is a
 placeholder. Read the limitations below before sharing the address.
 
+## Deployment status
+
+**Local verification done on 2026-12-16. The public tunnel is not verified.**
+
+- **Checked on `http://127.0.0.1:8100`** (API started by `run_api.ps1`, mock mode, throwaway token): no token
+  gives 401, a wrong token 401, the right token 200 on `/answer`; `/docs` and `/openapi.json` give 404;
+  `/health` returns only `status` and `llm`; the API's processes have no `GEMINI_API_KEY`.
+- **Not checked through a public address.** Cloudflare issued tunnel addresses, but on the runs that reached
+  the check the name did not resolve from this machine (once the test script's backup lookup also failed a
+  certificate check), and one request for a tunnel was refused with status 429. The cause is not known. Do not
+  rely on the public address until the four rule checks have passed through it.
+- **`.env` and the model key.** Connecting to the database now loads only the database settings from `.env`.
+  Started with `FLOATCHAT_LLM=live`, the API does load `GEMINI_API_KEY` from it; that is expected.
+  `run_api.ps1` always starts in mock mode.
+
 ## Once
 
 ```powershell
