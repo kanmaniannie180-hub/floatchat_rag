@@ -1,22 +1,22 @@
-"""Optional planner interface. An LLM planner can be plugged in later (or mocked in
-tests) without changing anything else:
+"""Optional planner hook. The rules always run first and are the default.
 
     class MyPlanner:
         def plan(self, question, ctx):          # -> QueryPlan, a dict, or None
             ...
 
-Whatever it returns is validated against the same typed models and checked
-against the same facts (floats, cycles, date coverage) as a rule-based plan.
-If it returns None, raises, or returns something invalid, the rule-based planner
-answers instead. Nothing here calls a model.
+A second planner (planner/llm.py, or a mock) is asked only when the rules decline
+as ambiguous or unsupported_operation. It cannot change an answer the rules give,
+and cannot override a fact (unknown float, cycle, region, variable, year). Its
+output is validated against the same types and facts. If it returns anything but
+a usable data plan, or raises, the rules' decline stands.
 """
 from typing import Protocol
 
-from pydantic import ValidationError
-
-from planner.declines import check_plan, declined
+from planner.declines import check_plan
 from planner.plan import QueryPlan
 from planner.rules import RulePlanner
+
+RETRY_CODES = ("ambiguous", "unsupported_operation")
 
 
 class Planner(Protocol):
@@ -24,18 +24,18 @@ class Planner(Protocol):
 
 
 def plan_question(question, ctx, llm=None, rules=None):
-    """Plan with `llm` first if given, otherwise (or on any failure) with the rules."""
-    rules = rules or RulePlanner(ctx)
-    if llm is not None:
-        try:
-            proposed = llm.plan(question, ctx)
-            if proposed is not None:
-                plan = QueryPlan.model_validate(
-                    proposed.model_dump() if isinstance(proposed, QueryPlan) else proposed)
-                decline = check_plan(plan, ctx)
-                return declined(question, decline) if decline else plan
-        except (ValidationError, ValueError, TypeError, KeyError, AttributeError):
-            pass  # invalid LLM output: use the rules
-        except Exception:  # a failing model must never take the planner down
-            pass
-    return rules.plan(question)
+    """Plan with the rules; if they decline for want of understanding, ask `llm`."""
+    plan = (rules or RulePlanner(ctx)).plan(question)
+    if llm is None or plan.route != "decline" or plan.decline.code not in RETRY_CODES:
+        return plan
+    try:
+        proposed = llm.plan(question, ctx)
+        if proposed is None:
+            return plan
+        proposed = QueryPlan.model_validate(
+            proposed.model_dump() if isinstance(proposed, QueryPlan) else proposed)
+    except Exception:  # invalid output or a failing model: keep the rules' decline
+        return plan
+    if proposed.route != "data" or proposed.data is None or check_plan(proposed, ctx):
+        return plan
+    return proposed.model_copy(update={"question": question})

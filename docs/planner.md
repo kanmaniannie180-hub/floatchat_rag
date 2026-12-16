@@ -119,10 +119,14 @@ the result message says so. Nothing is double-counted silently.
 
 ## Optional LLM planner
 
-`planner/interface.py` takes any object with `plan(question, ctx)`. Its output is validated
-against the same models and checked against the same facts as a rule-based plan; if it is
-missing, invalid or raises, the rule-based planner answers. Tests use a mock; nothing in
-`planner/` imports an LLM SDK (a test checks).
+Off by default (`python -m answering --llm-planner "..."`). The rules always run first.
+`planner/llm.py` is asked only when they decline as `ambiguous` or
+`unsupported_operation`, so it cannot change an answer the rules give. It may return a
+data plan only; the plan passes the same types, data checks and SQL as a rule plan, plus
+`planner/guard.py`, which rejects a plan that drops or invents a number, year, month,
+region or float, or a question with a condition a plan cannot express. **The guard does
+not check that the operation or variable is the one asked for**, so an LLM plan can still
+give a wrong number. Tests use a mock; nothing in `planner/` imports LLM code.
 
 ## Known limits
 

@@ -1,4 +1,7 @@
-"""python -m answering "your question"   (needs the database and the built index)"""
+"""python -m answering [--llm-planner] "your question"   (needs the database and the built index)
+
+--llm-planner: ask the LLM to plan questions the rules decline. Off by default.
+"""
 import sys
 
 from answering.generate import generate
@@ -24,6 +27,11 @@ def show(bundle, answer=None):
 
 
 def main(argv):
+    llm = None
+    if "--llm-planner" in argv:
+        from planner.llm import LlmPlanner
+        from rag import llm_client
+        llm, argv = LlmPlanner(llm_client), [a for a in argv if a != "--llm-planner"]
     if not argv:
         print(__doc__)
         return 2
@@ -31,7 +39,7 @@ def main(argv):
     from db.connection import connect
     conn = connect()
     try:
-        bundle = Pipeline.from_db(conn).gather(" ".join(argv))
+        bundle = Pipeline.from_db(conn, llm).gather(" ".join(argv))
         show(bundle, None if bundle.route == "command" else generate(bundle))
     finally:
         conn.close()
