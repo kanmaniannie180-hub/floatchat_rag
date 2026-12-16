@@ -330,6 +330,19 @@ Launch:
 python -m streamlit run app.py
 ```
 
+
+### HTTP API
+
+```bash
+pip install -r api/requirements.txt
+docker compose up -d --wait
+python -m uvicorn api.app:app
+```
+
+`POST /answer`, `GET /health` and `GET /version` on 127.0.0.1:8000. The language model is a mock unless
+`FLOATCHAT_LLM=live` is set in the process environment and `GEMINI_API_KEY` is available. There is no
+authentication, so do not expose it beyond the local machine.
+
 ---
 
 ## 📈 Example RAG Workflow
