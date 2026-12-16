@@ -34,6 +34,10 @@ MANUALS = [
 
 MONTH = re.compile(r"(January|February|March|April|May|June|July|August|September|"
                    r"October|November|December)\b")
+# Header of the numbered reference tables. After it, a line starting with a plain
+# number ("4 Bad data") is a table row, not a chapter heading, until the next
+# dotted section number.
+TABLE_HEADER = "n Meaning"
 HEADING = re.compile(r"^(\d+(?:\.\d+)+|\d+)\.?\s+([A-Z].{2,110})$")
 
 
@@ -99,12 +103,14 @@ def manual_chunks(spec):
 
     skipping = False  # from the first table-of-contents page to the first heading
     body_started = False  # contents pages are only recognised before the first heading
+    in_table = False  # inside a numbered reference table
     for page_no, text in enumerate(pages, start=1):
         lines = text.splitlines()
         if not body_started and is_toc_page(lines):
             skipping = True
             continue
         para = []
+        first_line = True  # of the non-empty lines on this page
 
         def flush():
             if para:
@@ -116,9 +122,17 @@ def manual_chunks(spec):
             if not line:
                 flush()
                 continue
-            if line in boiler or (line.isdigit() and len(line) <= 3):
+            page_number = first_line and line.isdigit()
+            first_line = False
+            if page_number or line in boiler:
                 continue
             h = is_heading(line)
+            if h and in_table and "." not in h[0]:
+                h = None
+            elif h:
+                in_table = False
+            if line == TABLE_HEADER:
+                in_table = True
             if h and skipping:
                 skipping = False
             if h:

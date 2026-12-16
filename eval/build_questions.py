@@ -110,7 +110,7 @@ MIXED = [
     ("exact", None, "What is a float cycle, and what is the latest cycle number of float 2900226?", "legacy:q15", "UM 1.6"),
     ("everyday", None, "What does one complete trip of a float consist of, and how many profiles did float 1900121 record?", "legacy:q14", "UM 1.6"),
     ("exact", None, "What is PSAL, and what is the average salinity between 200 and 1000 dbar for float 2900226, cycle 1?", "legacy:q08", "UM 2.2.2"),
-    ("everyday", None, "What unit are pressures reported in, and how deep did float 1902673 go on cycle 15?", "maxpres_1902673_15", "UM 2.4.8"),
+    ("everyday", None, "Which parameters does a core Argo profile file contain, and how deep did float 1902673 go on cycle 15?", "maxpres_1902673_15", "UM 4.1"),
     ("everyday", None, "What is it called when a salinity sensor slowly reads too high or too low, and what is the minimum salinity in float 1900121, cycle 10?", "legacy:q06", "QC 3.5.3; 3.6.1"),
     ("everyday", None, "When might an expert decide to adjust a float's salinity readings, and what was the average salinity of float 1902670 over the top 100 dbar in cycle 5?", "bandmean_S_1902670_5", "QC 3.5.4"),
     ("exact", None, "What does the Argo ocean code table say about where the Indian Ocean begins, and how many profiles in the dataset lie in the Arabian Sea box (5-25°N, 60-75°E)?", "count_arabian", "UM 3.13"),

@@ -14,6 +14,10 @@ relevance label must be re-reviewed).
 * image-only figure pages are transcribed by hand in rag3/figures.json and appended.
 * front matter: pages from the first table-of-contents page up to the first section
   heading (contents, version history) are dropped.
+* A page number is dropped only when it is a numeric-only FIRST line of a page;
+  other numeric lines are table cells and are kept (revision 2).
+* Rows of the numbered reference tables (after an "n Meaning" header) are not
+  read as section headings (revision 2).
 * chunk id:  <source>:p<start page>:s<section number>:<index in section>:<sha8 of body>
 """
 import hashlib
@@ -24,7 +28,7 @@ from tokenizers import Tokenizer
 
 from rag3 import models
 
-CHUNKING_VERSION = "1"
+CHUNKING_VERSION = "2"
 TARGET_TOKENS = 200
 OVERLAP_TOKENS = 30
 HARD_MAX_TOKENS = 254

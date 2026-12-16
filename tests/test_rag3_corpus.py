@@ -105,7 +105,7 @@ class CorpusFile(unittest.TestCase):
                          self.manifest["sources"]["profile"]["chunks"])
 
 
-FROZEN_HASH = "de49f357b7aa28bfcd6362297a1af0d0536efd051b53bebebc74110fc9799332"
+FROZEN_HASH = "5ba81d4c1c933f78447f53f967574d98c41e33347fc73dc68ac22a4638beadc3"
 PDFS = [ROOT / "docs" / "reference" / n for n in
         ("argo-users-manual-v3.44.0.pdf", "argo-qc-manual-ctd-traj-v3.10.pdf")]
 

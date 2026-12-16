@@ -139,7 +139,8 @@ class RealIndex(unittest.TestCase):
                    open(ROOT / "data" / "text_corpus" / "chunks.jsonl", encoding="utf8")}
 
     def test_every_retriever_returns_known_ids_and_repeats(self):
-        q = "What does QC flag 4 mean?"
+        # Deliberately unlike any benchmark question (see eval/README.md).
+        q = "netCDF global attribute naming conventions"
         for name, r in self.all.items():
             first, second = r.retrieve(q, 5), r.retrieve(q, 5)
             self.assertEqual(first, second, name)

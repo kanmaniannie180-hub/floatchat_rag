@@ -69,8 +69,8 @@ repository, revision, licence and file SHA-256.
 
 ## Chunking is frozen
 
-Frozen corpus hash: `de49f357b7aa28bfcd6362297a1af0d0536efd051b53bebebc74110fc9799332`
-(2,830 chunks: user's manual 499, QC manual 375, profile summaries 1,956).
+Frozen corpus hash (chunking revision 2): `5ba81d4c1c933f78447f53f967574d98c41e33347fc73dc68ac22a4638beadc3`
+(2,826 chunks: user's manual 495, QC manual 375, profile summaries 1,956).
 `tests/test_rag3_corpus.py` fails if `python -m rag3.corpus check` reports another hash.
 
 Chunk size (200 tokens), overlap (30), the section rules and the tokenizer are
@@ -93,6 +93,12 @@ Profile summaries are rebuilt from `views/data/raw/*.nc` with the QC rules above
 levels sorted by pressure, one chunk per profile (all 1,956), including profiles
 with no good levels. They replace the v1 summaries in `rag/documents.pkl` (1,882
 documents, some text garbled), which are not used.
+
+Revision 2 (before any label was approved): a numeric-only line is dropped as a page
+number only when it is the first line of a page (revision 1 dropped every short numeric
+line and lost table cells), and rows of the numbered reference tables, after an
+"n Meaning" header, are no longer read as section headings. Revision 1's hash was
+`de49f357b7aa28bfcd6362297a1af0d0536efd051b53bebebc74110fc9799332`.
 
 ## Retrievers (stage 2)
 
@@ -142,6 +148,16 @@ They were written by hand from the manuals' section structure (the section list 
 a reading of the relevant passages). **No retriever was run on any concept or mixed
 question before it was written, and none was tuned afterwards.** Each carries the
 manual section(s) it was written from in `topic`, which is not a label.
+
+**One exception to note.** Before these questions were written (stage 2), I ran the
+retrievers on a few sample queries of my own and saw their top three results. One,
+"What does QC flag 4 mean?", is nearly the same as `c01` (held out), and another, about
+the `DATA_MODE` value of delayed-mode data, is close to `c04`. The first query also ran
+silently in an offline test (pass or fail only) until corpus revision 2, when it was
+replaced. Treat `c01` and `c04` results with that in mind.
+
+`m21`'s concept part was reworded after the freeze (development question, data part
+and reference unchanged), because the corpus did not support the original wording.
 
 Two styles, tagged in `style`, kept balanced on purpose:
 
