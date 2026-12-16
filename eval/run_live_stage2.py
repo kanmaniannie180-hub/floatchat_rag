@@ -39,6 +39,24 @@ def as_row(q):
     return dict(q, set="fresh", chunks=[], data=q["reference"] if q["answerable"] else None)
 
 
+def scrub(value, secrets):
+    """Replace question text (or a clause of it) anywhere in a record."""
+    if isinstance(value, str):
+        for text in secrets:
+            value = value.replace(text, "<question>")
+        return value
+    if isinstance(value, dict):
+        return {k: scrub(v, secrets) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [scrub(v, secrets) for v in value]
+    return value
+
+
+def part_status(status, calls):
+    """'insufficient' is a decline that the model itself made."""
+    return "insufficient" if status == "declined" and any(c.get("insufficient") for c in calls) else status
+
+
 def main(argv):
     if len(argv) != 2 or argv[0] not in ("dry", "live"):
         print(__doc__)
@@ -54,7 +72,7 @@ def main(argv):
     if mode == "dry":
         import tests  # noqa: F401  network and Gemini guard
 
-    from answering.generate import Answer, generate, sql_block
+    from answering.generate import CONCEPT_ONLY, Answer, generate, parse, sql_block
     from answering.pipeline import Pipeline
     from eval import run_phase4 as h
     from eval import run_router
@@ -75,7 +93,8 @@ def main(argv):
     if mode == "dry":
         names["calls.jsonl"].unlink(missing_ok=True)
 
-    calls, now = [], {"id": None}
+    calls, now = [], {"id": None, "mixed": False, "secrets": []}
+    stamp = {"model": llm_client.GEMINI_MODEL, "date": datetime.date.today().isoformat()}
 
     def redact(text):
         return text.replace(key, "<redacted>") if key else text
@@ -91,10 +110,16 @@ def main(argv):
             for attempt in (1, 2):
                 if mode == "live":
                     time.sleep(5)
-                rec = {"llm": label, "id": now["id"], "attempt": attempt}
+                part = ("concept" if CONCEPT_ONLY in prompt else "data") if now["mixed"] else "whole"
+                rec = {"llm": label, **stamp, "id": now["id"], "part": part, "attempt": attempt}
                 try:
                     reply = inner.generate(prompt)
                     rec.update(ok=True, reply=redact(reply or ""))
+                    try:
+                        insufficient, sentences = parse(reply or "")
+                        rec.update(insufficient=insufficient, cited=[c for _, cs in sentences for c in cs])
+                    except ValueError:
+                        rec.update(insufficient=False, cited=[])
                     return reply
                 except Exception as error:
                     rec.update(ok=False, error=type(error).__name__, code=getattr(error, "code", None),
@@ -104,6 +129,7 @@ def main(argv):
                     if mode == "live":
                         time.sleep(20)
                 finally:
+                    rec = scrub(rec, now["secrets"])
                     calls.append(rec)
                     with open(names["calls.jsonl"], "a", encoding="utf8", newline="\n") as f:
                         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -116,15 +142,32 @@ def main(argv):
         for q in rows:
             now["id"] = q["id"]
             bundle = pipeline.gather(q["question"])
+            now["mixed"] = bool(bundle.concept_query and bundle.data_query)
+            now["secrets"] = sorted({t for t in (q["question"], q["concept_clause"], q["data_clause"],
+                                                 bundle.concept_query, bundle.data_query) if t},
+                                    key=len, reverse=True)
             ans = generate(bundle, client) if bundle.route != "command" else Answer("declined", "app command")
             text = " ".join(t for t, _ in ans.sentences) if ans.sentences else ans.message
             cited = [c for _, cites in ans.sentences for c in cites]
             evidence = [c.text for c in bundle.chunks] + [sql_block(bundle) or ""]
-            answers.append(dict(
-                h.score(q, "new", ans.status, text, evidence, cited), llm=label, id=q["id"],
+            mine = [c for c in calls if c["id"] == q["id"]]
+            parts = {name: {"status": part_status(a.status, [c for c in mine if c["part"] == name]),
+                            "message": a.message, "problems": a.problems,
+                            "model_calls": sum(c["part"] == name for c in mine)}
+                     for name, a in ans.parts.items()}
+            result = bundle.outcome.result if bundle.outcome else None
+            record = dict(
+                h.score(q, "new", ans.status, text, evidence, cited), llm=label, **stamp, id=q["id"],
                 category=q["category"], answerable=q["answerable"], problems=ans.problems, cited=cited,
-                router=run_router.judge(q, bundle),
-                model_calls=sum(c["id"] == q["id"] for c in calls)))
+                router=run_router.judge(q, bundle), model_calls=len(mine), parts=parts,
+                message=ans.message, route=bundle.route,
+                retrieved=[{"chunk_id": c.chunk_id, "part": c.part} for c in bundle.chunks],
+                sql_supplied=sql_block(bundle) is not None,
+                sql_status=result.status if result else None,
+                sql_value=result.value if result else None,
+                declines=bundle.declines, data_declines=bundle.data_declines)
+            record["status"] = part_status(ans.status, mine)
+            answers.append(scrub(record, now["secrets"]))
     finally:
         conn.close()
     h.write_jsonl(names["answers.jsonl"], answers)
