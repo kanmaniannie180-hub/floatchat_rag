@@ -8,7 +8,7 @@
 
 ## Stage 2: live run on the fresh questions (done, provisional)
 
-`eval/results/live_stage2_report.md`, driver `eval/run_live_stage2.py`. The held-out set
+`eval/results/live_stage2_report.md`, driver `eval/run_live_stage2.py` as of commit 4256009. The held-out set
 has not been run live. The exposed key in git history still needs revoking (KI-01).
 
 ## Stage 2b: fixes from the live run (no live calls)

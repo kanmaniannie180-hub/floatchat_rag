@@ -325,7 +325,7 @@ all four retrievers on them and compare precision@5 with the v1 baseline.
     python -m eval.record_v1_150      # v1's retrieval and prompts, no LLM call
     python -m eval.run_phase4         # MOCK LLM: phase4_report_mock.md (not a measurement)
     python -m eval.run_phase4 --live  # all sets, held-out included; needs GEMINI_API_KEY
-    python -m eval.run_live_stage2 dry <dir>   # the fresh-only driver; see its header
+    python -m eval.run_live_stage2 dry <dir>   # the 12 v2 mixed questions only; see its header
     python -m answering "..."         # mock model; add --live for real calls
 
 `router_fresh.jsonl`: 12 concept and 12 mixed questions, written by a separate subagent
