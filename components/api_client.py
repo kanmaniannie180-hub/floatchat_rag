@@ -1,7 +1,7 @@
 """The Streamlit app's only way to the data and the model: the HTTP API.
 
 Standard library only. It holds no model key and reads no .env. Settings, from the
-environment: FLOATCHAT_API_URL (default http://127.0.0.1:8000) and FLOATCHAT_API_TOKEN, the
+environment: FLOATCHAT_API_URL (default http://127.0.0.1:8100) and FLOATCHAT_API_TOKEN, the
 API's bearer token. The token is sent with each request and never shown; without it no
 request is made. Redirects are refused, so the token goes to that address only.
 """
@@ -10,7 +10,7 @@ import os
 import urllib.error
 import urllib.request
 
-DEFAULT_URL = "http://127.0.0.1:8000"
+DEFAULT_URL = "http://127.0.0.1:8100"
 ANSWER_TIMEOUT = 180        # the first question loads the search models
 HEALTH_TIMEOUT = 5
 TOKEN_VARIABLE = "FLOATCHAT_API_TOKEN"
@@ -53,7 +53,7 @@ def _request(path, payload, timeout):
     if not url.startswith(("http://", "https://")):
         raise ApiError("api_unavailable", "FLOATCHAT_API_URL must start with http:// or https://.")
     down = ApiError("api_unavailable", f"The API at {url} is not reachable. "
-                    "Start it with: python -m uvicorn api.app:app")
+                    "Start it with: python -m uvicorn api.app:app --port 8100 --no-proxy-headers")
     data = None if payload is None else json.dumps(payload).encode("utf8")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())     # a local API
     try:
@@ -91,6 +91,6 @@ def ask(question):
         return body
     error = body.get("error") or {}
     message = error.get("message") or f"The API returned status {status}."
-    if status == 429 and headers.get("Retry-After"):
+    if status == 429 and error.get("code") == "rate_limited" and headers.get("Retry-After"):
         message = f"Too many questions. Try again in {headers['Retry-After']} s."
     raise ApiError(error.get("code", "api_error"), message)

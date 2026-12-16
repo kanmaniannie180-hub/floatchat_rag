@@ -1,6 +1,6 @@
 """FastAPI backend.
 
-    python -m uvicorn api.app:app          # 127.0.0.1:8000, MOCK language model
+    python -m uvicorn api.app:app --port 8100 --no-proxy-headers     # MOCK language model
 
   POST /answer    {"question": "..."} -> the answer, its evidence and the data result
   GET  /health    "ok" or "unavailable" (database), and the LLM status: "mock", "live" or
@@ -12,8 +12,12 @@ environment (a line in .env does not switch it on). Live also needs GEMINI_API_K
 (environment or .env); every live request is billed.
 
 POST /answer and GET /version need "Authorization: Bearer <FLOATCHAT_API_TOKEN>"
-(api/auth.py). Without a configured token they answer 503. This is one shared token over
-plain HTTP: do not expose the API beyond the local machine.
+(api/auth.py). Without a configured token they answer 503. After too many failed checks a
+client gets 429 auth_rate_limited, right token or not, until the failures age out. Clients
+are told apart by address, so run uvicorn with --no-proxy-headers. This is one shared token
+over plain HTTP: do not expose the API beyond the local machine.
+
+/docs and /openapi.json are off unless FLOATCHAT_DOCS=on (they are then open to anyone).
 
 Errors are {"error": {"code": ..., "message": ...}}.
 
@@ -59,6 +63,7 @@ from db.connection import connect, load_env
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "data" / "text_corpus" / "manifest.json"
 MODE_VARIABLE = "FLOATCHAT_LLM"
+DOCS_VARIABLE = "FLOATCHAT_DOCS"
 MAX_QUESTION = 1000
 NO_DATABASE = "The database is not available. Start it with: docker compose up -d --wait"
 ENDPOINTS = ("/answer", "/health", "/version")     # other paths are not written to the log
@@ -208,7 +213,8 @@ async def lifespan(app):
 
 
 def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=check_database,
-               config=None, clock=time.monotonic, data_fingerprint=database_fingerprint, token=None):
+               config=None, clock=time.monotonic, data_fingerprint=database_fingerprint, token=None,
+               docs=None):
     """llm_mode: "mock" or "live"; by default FLOATCHAT_LLM, else "mock".
     clock drives the rate limit and cache expiry."""
     mode = (llm_mode or os.environ.get(MODE_VARIABLE) or "mock").strip().lower()
@@ -219,6 +225,8 @@ def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=che
     config = config or Config.from_env()
     token = auth.token_from_env() if token is None else token
     limiter = RateLimiter(config.rate_limit, config.rate_window, clock)
+    failures = RateLimiter(config.auth_fail_limit, config.auth_fail_window, clock)
+    docs = os.environ.get(DOCS_VARIABLE, "").strip().lower() == "on" if docs is None else docs
     cache = AnswerCache(config.cache_ttl, config.cache_size, clock)
 
     def client():
@@ -232,21 +240,35 @@ def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=che
     def llm_status():
         return "not configured" if client() is None else mode
 
-    app = FastAPI(title="FloatChat API", lifespan=lifespan)
+    app = FastAPI(title="FloatChat API", lifespan=lifespan, redoc_url=None,
+                  docs_url="/docs" if docs else None, openapi_url="/openapi.json" if docs else None)
 
     @app.middleware("http")
     async def log_and_limit(request: Request, call_next):
         started = time.perf_counter()
         request_id = uuid.uuid4().hex
         path = request.scope["path"].removeprefix(request.scope.get("root_path", ""))
-        refused = wait = None
+        client_address = request.client.host if request.client else "unknown"
+        refused = wait = locked = None
         if (request.method, path) in auth.PROTECTED:
-            refused = auth.refusal(token, request.headers.get("authorization"))
-            request.state.authenticated = refused is None
-        # only requests that passed authentication count toward the limit
-        if refused is None and request.method == "POST" and path == "/answer":
-            wait = limiter.retry_after(request.client.host if request.client else "unknown")
-        if refused is not None:
+            # a locked-out client is refused before its token is looked at
+            locked = failures.blocked(client_address) if token else None
+            if locked is not None:
+                request.state.auth_failures = failures.count(client_address)
+            else:
+                refused = auth.refusal(token, request.headers.get("authorization"))
+                if refused == auth.UNAUTHORIZED:
+                    request.state.auth_failures = failures.add(client_address)
+            request.state.authenticated = refused is None and locked is None
+        # only requests that passed authentication count toward the request limit
+        if refused is None and locked is None and request.method == "POST" and path == "/answer":
+            wait = limiter.retry_after(client_address)
+        if locked is not None:
+            request.state.error = "auth_rate_limited"
+            response = JSONResponse(
+                error_body("auth_rate_limited", f"Too many failed attempts. Try again in {locked} s."),
+                status_code=429, headers={"Retry-After": str(locked)})
+        elif refused is not None:
             status, code, message = refused
             request.state.error = code
             response = JSONResponse(error_body(code, message), status_code=status,
@@ -267,6 +289,8 @@ def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=che
                 "status": response.status_code,
                 "latency_ms": round(1000 * (time.perf_counter() - started), 1),
                 "error": getattr(request.state, "error", None)}
+        if hasattr(request.state, "auth_failures"):
+            line["auth_failures"] = request.state.auth_failures
         line.update(getattr(request.state, "question", {}))
         log.info(json.dumps(line))
         return response

@@ -359,6 +359,13 @@ export FLOATCHAT_API_TOKEN=$(python -c "import secrets; print(secrets.token_urls
 curl -H "Authorization: Bearer $FLOATCHAT_API_TOKEN" http://127.0.0.1:8100/version
 ```
 
+After 5 failed token checks in 60 s, a client gets 429 `auth_rate_limited` with `Retry-After`, even with
+the right token, until the failures age out (`FLOATCHAT_AUTH_FAIL_LIMIT`, `FLOATCHAT_AUTH_FAIL_WINDOW`).
+Clients are told apart by address; `--no-proxy-headers` stops a caller from faking it.
+
+The API's `/docs` page and `/openapi.json` are off by default. `FLOATCHAT_DOCS=on` turns both on, without
+a token.
+
 Use the same value in every terminal that needs it. Without a token the two endpoints answer 503
 `auth_not_configured`; with a wrong one, 401 `unauthorized`; and the Streamlit app sends nothing.
 
@@ -367,13 +374,13 @@ Use the same value in every terminal that needs it. Without a token the two endp
 Run these with the virtual environment active. Port 8100 is used because 8000 is often taken.
 
 ```bash
-python -m uvicorn api.app:app --port 8100
+python -m uvicorn api.app:app --port 8100 --no-proxy-headers
 # in a second terminal (PowerShell: $env:FLOATCHAT_API_URL="http://127.0.0.1:8100")
 FLOATCHAT_API_URL=http://127.0.0.1:8100 python -m streamlit run app.py --server.port 8501
 ```
 
-The app's own default for `FLOATCHAT_API_URL` is `http://127.0.0.1:8000`, so set it as above: the app
-sends the token to whatever answers at that address.
+The default for `FLOATCHAT_API_URL` is `http://127.0.0.1:8100`; set it only if the API is elsewhere.
+The app sends the token to whatever answers at that address.
 
 The API has `POST /answer`, `GET /health` and `GET /version`. `POST /answer` allows 10 requests per 60 s
 per client (`FLOATCHAT_RATE_LIMIT`, `FLOATCHAT_RATE_WINDOW`). Answered and partial results are cached in
@@ -430,9 +437,11 @@ What the evaluations in `eval/README.md` support is narrow. They do not show tha
 - **Evaluation labels are AI-checked, not human-reviewed.**
 - **The rate limit is held in memory**, per process, and resets on restart. Behind Streamlit, all users
   share one client address and so one limit.
-- **Authentication is minimal:** one shared token for everyone, sent over plain HTTP, with no expiry and
-  no limit on failed attempts. `GET /health` and the API's `/docs` page are open. The Docker stack
-  publishes its ports on 127.0.0.1 only; keep it that way.
+- **No HTTPS yet.** Everything, the token included, travels as plain HTTP. The Docker stack publishes
+  its ports on 127.0.0.1 only; keep it that way until TLS is in front of it.
+- **One shared token** for every user, with no expiry, rotation or per-user record.
+- **The failed-attempt limit is per address and in memory.** Clients behind one address share it, so one
+  caller's bad tokens can lock out the others there; a restart clears it. `GET /health` is open.
 - **Old Streamlit visuals were removed** from the Assistant page when it moved to the API: temperature
   and salinity plots of the top profile, the map and highlight cards, the debug table and similarity
   distances.

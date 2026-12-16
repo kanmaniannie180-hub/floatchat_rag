@@ -21,6 +21,8 @@ class Config:
     rate_window: int = 60         # ... in this many seconds
     cache_ttl: int = 3600         # seconds; 0 switches the cache off
     cache_size: int = 256         # entries; the least recently used one is dropped
+    auth_fail_limit: int = 5      # failed token checks per client ...
+    auth_fail_window: int = 60    # ... in this many seconds, then 429
 
     @classmethod
     def from_env(cls, env=None):
@@ -29,7 +31,9 @@ class Config:
         for name, variable, lowest in (("rate_limit", "FLOATCHAT_RATE_LIMIT", 1),
                                        ("rate_window", "FLOATCHAT_RATE_WINDOW", 1),
                                        ("cache_ttl", "FLOATCHAT_CACHE_TTL", 0),
-                                       ("cache_size", "FLOATCHAT_CACHE_SIZE", 1)):
+                                       ("cache_size", "FLOATCHAT_CACHE_SIZE", 1),
+                                       ("auth_fail_limit", "FLOATCHAT_AUTH_FAIL_LIMIT", 1),
+                                       ("auth_fail_window", "FLOATCHAT_AUTH_FAIL_WINDOW", 1)):
             text = env.get(variable, "").strip()
             if not text:
                 continue
@@ -49,18 +53,41 @@ class RateLimiter:
         self.lock = threading.Lock()
 
     def retry_after(self, client):
-        """None if the request is accepted, else whole seconds to wait."""
+        """None if the request is accepted (and counted), else whole seconds to wait."""
         with self.lock:
-            now = self.clock()
-            for name in [n for n, times in self.seen.items() if times[-1] <= now - self.window]:
-                del self.seen[name]     # idle clients take no memory
+            wait = self._wait(client)
+            if wait is None:
+                self.seen.setdefault(client, deque()).append(self.clock())
+            return wait
+
+    def blocked(self, client):
+        """Like retry_after, but counts nothing."""
+        with self.lock:
+            return self._wait(client)
+
+    def add(self, client):
+        """Count one event; returns how many are now in the window."""
+        with self.lock:
+            self._wait(client)          # drop what has aged out
             times = self.seen.setdefault(client, deque())
-            while times and times[0] <= now - self.window:
-                times.popleft()
-            if len(times) < self.limit:
-                times.append(now)
-                return None
-            return max(1, math.ceil(times[0] + self.window - now))
+            times.append(self.clock())
+            return len(times)
+
+    def count(self, client):
+        with self.lock:
+            self._wait(client)
+            return len(self.seen.get(client, ()))
+
+    def _wait(self, client):
+        now = self.clock()
+        for name in [n for n, times in self.seen.items() if times[-1] <= now - self.window]:
+            del self.seen[name]         # idle clients take no memory
+        times = self.seen.get(client, ())
+        while times and times[0] <= now - self.window:
+            times.popleft()
+        if len(times) < self.limit:
+            return None
+        return max(1, math.ceil(times[0] + self.window - now))
 
 
 def normalise(question):

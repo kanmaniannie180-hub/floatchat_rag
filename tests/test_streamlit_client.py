@@ -8,6 +8,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
+from urllib.parse import urlsplit
 
 from streamlit.testing.v1 import AppTest
 
@@ -77,7 +78,8 @@ class ClientTest(unittest.TestCase):
     def test_default_address(self):
         with mock.patch.dict(os.environ):
             os.environ.pop("FLOATCHAT_API_URL", None)
-            self.assertEqual(api_client.api_url(), "http://127.0.0.1:8000")
+            self.assertEqual(api_client.api_url(), "http://127.0.0.1:8100")
+            self.assertNotEqual(urlsplit(api_client.api_url()).port, 8000)     # taken by another service
 
     def test_health_and_answer(self):
         with healthy() as fake:

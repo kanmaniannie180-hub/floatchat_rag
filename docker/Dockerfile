@@ -24,7 +24,7 @@ ARG GIT_COMMIT=""
 ENV FLOATCHAT_COMMIT=$GIT_COMMIT FLOATCHAT_LLM=mock
 USER app
 EXPOSE 8100
-CMD ["python", "-m", "uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8100"]
+CMD ["python", "-m", "uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8100", "--no-proxy-headers"]
 
 FROM base AS ui
 COPY docker/requirements-ui.txt /tmp/requirements.txt
