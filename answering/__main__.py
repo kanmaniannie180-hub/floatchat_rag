@@ -1,11 +1,16 @@
 """python -m answering "your question"   (needs the database and the built index)"""
 import sys
 
+from answering.generate import generate
 from answering.pipeline import Pipeline
 
 
-def show(bundle):
+def show(bundle, answer=None):
     print(f"route: {bundle.route}")
+    if answer is not None:
+        print(f"answer ({answer.status}): {answer.message}")
+        for problem in answer.problems:
+            print(f"  check: {problem}")
     result = bundle.outcome.result if bundle.outcome else None
     if result is not None:
         print(f"data: {result.status} {result.value!r} {result.unit or ''} ({result.n_profiles} profiles)")
@@ -26,7 +31,8 @@ def main(argv):
     from db.connection import connect
     conn = connect()
     try:
-        show(Pipeline.from_db(conn).gather(" ".join(argv)))
+        bundle = Pipeline.from_db(conn).gather(" ".join(argv))
+        show(bundle, None if bundle.route == "command" else generate(bundle))
     finally:
         conn.close()
     return 0
