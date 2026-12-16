@@ -342,3 +342,260 @@ NEAR_MISSES = {
 # Questions with no supporting chunk, or only a weak one. None after corpus revision 2:
 # c14 became answerable and m21's concept part was reworded (development question).
 UNSUPPORTED = {}
+
+# --- Reconciliation with the blind cross-check (eval/crosscheck_report.md) ---
+# LABELS above is the first draft. The block below is applied to it, so that after
+# import LABELS is the final set and DRAFT_LABELS is the first draft.
+STATUS = "ai_checked"    # not approved: no person has accepted these labels
+HUMAN_REVIEWED = False
+
+# qid -> [(part index, chunk prefix, role, why)]
+CROSSCHECK_ADD = {
+    'c03': [
+        (0, 'qc:p009:s1:01', 'answers', "States that DATA_MODE = 'R' means no evaluated or adjusted value is available."),
+        (0, 'um:p020:s2.2.2:14', 'answers', 'Field definition: R means real time data.'),
+        (0, 'um:p023:s2.2.2:30', 'answers', "With DATA_MODE = 'R' there is no adjusted data and the adjusted section is FillValue."),
+    ],
+    'c04': [
+        (0, 'qc:p009:s1:01', 'answers', "Defines 'D' as evaluated or adjusted in delayed mode."),
+        (0, 'um:p020:s2.2.2:14', 'answers', 'Field definition: D means delayed mode data.'),
+    ],
+    'c05': [
+        (0, 'qc:p009:s1:01', 'answers', "Defines 'A' as evaluated or adjusted in real time."),
+        (0, 'um:p020:s2.2.2:14', 'answers', 'Field definition: A means real time data with adjusted values.'),
+        (1, 'qc:p023:s2.3:03', 'part', "In 'A' mode all _ADJUSTED_ variables of the core parameters are filled."),
+    ],
+    'c06': [
+        (0, 'um:p019:s2.2.2:06', 'part', 'Gives the Julian day reference date, 1 January 1950.'),
+        (0, 'um:p021:s2.2.2:15', 'answers', 'Declares JULD: Julian day (UTC) relative to REFERENCE_DATE_TIME.'),
+        (0, 'um:p021:s2.2.2:19', 'answers', 'Explains JULD: integer part is the day, decimal part the time.'),
+        (1, 'qc:p092:s4:00', 'answers', 'Trajectory form of the Impossible date test: after 1 January 1997 and before the current date.'),
+        (1, 'qc:p092:s4:01', 'answers', 'Trajectory form of the test with the JULD limits.'),
+    ],
+    'c07': [
+        (0, 'qc:p092:s4:02', 'answers', 'Trajectory Impossible speed test: drift speed should not exceed 3 m/s.'),
+    ],
+    'c08': [
+        (0, 'qc:p093:s4:04', 'answers', 'Trajectory Global range test limits for pressure, temperature and salinity.'),
+        (0, 'qc:p093:s4:05', 'answers', 'Flags applied for the trajectory Global range test limits.'),
+    ],
+    'c12': [
+        (0, 'qc:p042:s3.3:01', 'answers', 'Rule: with adjusted QC 4, the adjusted value and its error are FillValue.'),
+        (0, 'qc:p051:s3.4:00', 'answers', 'States the same FillValue rule for any parameter.'),
+        (0, 'qc:p057:s3.5.6:02', 'answers', 'Unadjustable salinity: PSAL_ADJUSTED and error are FillValue, QC 4.'),
+        (0, 'qc:p058:s3.5.6:06', 'answers', 'Large drift treated as unadjustable: the same FillValue settings.'),
+        (0, 'qc:p059:sfig59:00', 'answers', 'Flowchart: anomalous data get FillValue for value and error, QC 4.'),
+        (0, 'qc:p059:sfig59:02', 'answers', 'Flowchart: unadjustable data get FillValue for value and error, QC 4.'),
+        (0, 'um:p076:s3.2:03', 'part', 'Bad data: adjusted data are replaced by FillValue.'),
+    ],
+    'c16': [
+        (0, 'qc:p101:s5.3:01', 'answers', "Estimated positions are recorded with POSITION_QC = '8'."),
+        (0, 'qc:p101:s5.3:02', 'answers', "Profile files with estimated positions use POSITION_QC = '8'."),
+        (0, 'um:p022:s2.2.2:27', 'part', 'Gives POSITION_QC 8 as the estimated value, with examples.'),
+    ],
+    'c20': [
+        (0, 'um:p090:s4:00', 'answers', 'The whole data set is available from the global data centres (GDACs).'),
+    ],
+    'c21': [
+        (0, 'um:p097:s6.1:00', 'part', 'Each DAC regularly submits its new files to both GDACs.'),
+    ],
+    'c22': [
+        (0, 'um:p092:s4.2:00', 'answers', 'GTS is a network operated by the WMO that also carries Argo data.'),
+    ],
+    'c23': [
+        (0, 'qc:p017:s2.1.2:26', 'part', 'How the differences between successive profiles are computed.'),
+        (0, 'qc:p017:s2.1.2:27', 'answers', 'Thresholds below which a profile counts as frozen, and the flag given.'),
+    ],
+    'c26': [
+        (0, 'qc:p052:s3.5.3:00', 'answers', 'Drift and offset show up in the trend of the salinity difference over time.'),
+    ],
+    'c33': [
+        (0, 'qc:p042:s3.1:00', 'answers', "Delayed-mode flags replace real-time ones; wrongly flagged good data are set back to '1'."),
+    ],
+    'c34': [
+        (0, 'qc:p092:s4:02', 'answers', 'Trajectory Impossible speed test: drift speed should not exceed 3 m/s.'),
+    ],
+    'c35': [
+        (0, 'qc:p017:s2.1.2:26', 'part', 'How the differences between successive profiles are computed.'),
+        (0, 'qc:p017:s2.1.2:27', 'answers', 'Thresholds below which a profile counts as frozen, and the flag given.'),
+    ],
+    'c36': [
+        (0, 'qc:p093:s4:04', 'answers', 'Trajectory Global range test limits for pressure, temperature and salinity.'),
+        (0, 'qc:p093:s4:05', 'answers', 'Flags applied for the trajectory Global range test limits.'),
+    ],
+    'c38': [
+        (0, 'um:p098:s6.3:00', 'part', 'A DAC can push a compressed batch of files to a GDAC.'),
+    ],
+    'c39': [
+        (0, 'um:p091:s4.1.2:00', 'answers', 'B-Argo file naming pattern.'),
+        (0, 'um:p091:s4.1.2:01', 'answers', 'B-Argo file name examples and the synthetic files.'),
+        (0, 'um:p091:s4.1.2:02', 'answers', 'Synthetic profile file naming pattern.'),
+        (0, 'um:p091:s4.1.2:03', 'answers', 'Trajectory file naming pattern.'),
+    ],
+    'c41': [
+        (0, 'qc:p118:s6.8:02', 'part', 'Ascent rate and timing for SOLO floats.'),
+        (0, 'qc:p118:s6.8:03', 'part', 'Timing from pressure-time pairs for Iridium SOLO floats.'),
+        (0, 'qc:p118:s6.8:04', 'part', 'Where PROVOR floats store the timing used for ascent rates.'),
+    ],
+    'c42': [
+        (0, 'qc:p028:s2.5:04', 'part', 'How unpumped data are identified in bin-averaged PROVOR/ARVOR floats.'),
+        (0, 'qc:p028:s2.5:05', 'part', 'How unpumped data are identified in spot-sampled PROVOR/ARVOR and NOVA floats.'),
+    ],
+    'c43': [
+        (0, 'qc:p059:sfig59:01', 'answers', 'Drift below the uncertainty: no adjustment, with the error and flags to record.'),
+    ],
+    'c44': [
+        (0, 'qc:p056:s3.5.6:01', 'part', 'Which salinity data go into the Argo reference database.'),
+    ],
+    'c45': [
+        (0, 'qc:p042:s3.3:00', 'answers', "Bad points found by eye are flagged '4'."),
+        (0, 'qc:p042:s3.3:01', 'part', 'Adjusted value and error are then FillValue.'),
+        (0, 'qc:p051:s3.4:00', 'answers', "Temperature points found by eye are flagged '4'."),
+        (0, 'qc:p059:sfig59:00', 'part', 'Salinity flowchart: manually found anomalies are removed and flagged 4.'),
+    ],
+    'c46': [
+        (0, 'qc:p072:s3.7.4:00', 'answers', 'HISTORY example recording the delayed-mode software.'),
+        (0, 'qc:p072:s3.7.4:01', 'answers', 'HISTORY example recording the software release and reference database.'),
+        (0, 'um:p027:s2.2.6:13', 'answers', 'Field definitions for software release and reference database.'),
+        (0, 'um:p093:s5.1:01', 'part', 'Example row of delayed-mode history values.'),
+        (0, 'um:p093:s5.1:02', 'answers', 'Explains the software, version and reference database entries.'),
+    ],
+    'c48': [
+        (0, 'um:p016:s1.6:02', 'answers', 'A typical float cycles for 3 years or more.'),
+    ],
+    'c49': [
+        (0, 'um:p027:s2.2.6:14', 'answers', 'Defines the previous-value and QC test history fields.'),
+        (0, 'um:p095:s5.4:01', 'answers', 'Example of recording a changed latitude.'),
+        (0, 'um:p095:s5.4:02', 'part', 'Explains the entries of the changed-latitude example.'),
+        (0, 'um:p096:s5.4:04', 'answers', 'Example of recording changed flags.'),
+        (0, 'um:p096:s5.4:05', 'part', 'Explains the entries of the changed-flags example.'),
+    ],
+    'c50': [
+        (0, 'qc:p120:s6.10:02', 'answers', 'Lists further community QC tools on GitHub.'),
+    ],
+    'm01': [
+        (0, 'qc:p009:s1:00', 'part', 'Delayed mode is evaluation and adjustment of the data by experts.'),
+        (0, 'qc:p009:s1:01', 'answers', "Defines 'D' as evaluated or adjusted in delayed mode."),
+        (0, 'um:p020:s2.2.2:14', 'answers', 'Field definition: D means delayed mode data.'),
+    ],
+    'm02': [
+        (0, 'qc:p009:s1:00', 'part', 'Delayed mode is evaluation and adjustment of the data by experts.'),
+        (0, 'qc:p009:s1:01', 'answers', "Defines 'D' as evaluated or adjusted in delayed mode."),
+        (0, 'um:p020:s2.2.2:14', 'answers', 'Field definition: D means delayed mode data.'),
+    ],
+    'm03': [
+        (0, 'qc:p009:s1:01', 'answers', "States that DATA_MODE = 'R' means no evaluated or adjusted value is available."),
+        (0, 'um:p020:s2.2.2:14', 'answers', 'Field definition: R means real time data.'),
+    ],
+    'm04': [
+        (0, 'qc:p009:s1:01', 'answers', "States that DATA_MODE = 'R' means no evaluated or adjusted value is available."),
+        (0, 'um:p020:s2.2.2:14', 'answers', 'Field definition: R means real time data.'),
+    ],
+    'm05': [
+        (0, 'qc:p009:s1:01', 'answers', "Defines 'A' as evaluated or adjusted in real time."),
+        (0, 'um:p020:s2.2.2:14', 'answers', 'Field definition: A means real time data with adjusted values.'),
+        (0, 'qc:p022:s2.2.3:01', 'part', "'A' mode adjustments are automatic and not checked by operators."),
+    ],
+    'm06': [
+        (0, 'qc:p009:s1:01', 'answers', "Defines 'A' as evaluated or adjusted in real time."),
+        (0, 'um:p020:s2.2.2:14', 'answers', 'Field definition: A means real time data with adjusted values.'),
+        (0, 'qc:p022:s2.2.3:01', 'part', "'A' mode adjustments are automatic and not checked by operators."),
+    ],
+    'm07': [
+        (0, 'qc:p108:s6.1:02', 'answers', "Delayed-mode comments, including 'probably good data'."),
+        (0, 'um:p076:s3.2:03', 'answers', "User's manual delayed-mode comments, including 'probably good data'."),
+    ],
+    'm08': [
+        (0, 'qc:p108:s6.1:00', 'answers', 'QC flag scale listing good and probably good data.'),
+        (0, 'qc:p108:s6.1:02', 'answers', 'Delayed-mode meaning of the good flags.'),
+        (0, 'um:p076:s3.2:02', 'answers', 'Real-time comments for probably good and the other flags.'),
+        (0, 'um:p076:s3.2:03', 'answers', 'Delayed-mode meaning of the good flags.'),
+    ],
+    'm09': [
+        (0, 'um:p019:s2.2.2:06', 'part', 'Gives the Julian day reference date, 1 January 1950.'),
+        (0, 'um:p021:s2.2.2:15', 'answers', 'Declares JULD, the Julian day of the station.'),
+        (0, 'um:p021:s2.2.2:19', 'answers', 'Explains how JULD counts days and time.'),
+    ],
+    'm10': [
+        (0, 'um:p019:s2.2.2:06', 'part', 'Gives the Julian day reference date, 1 January 1950.'),
+        (0, 'um:p021:s2.2.2:15', 'answers', 'Declares JULD, the Julian day of the station.'),
+        (0, 'um:p021:s2.2.2:19', 'answers', 'Explains how JULD counts days and time.'),
+    ],
+    'm11': [
+        (0, 'qc:p092:s4:00', 'answers', 'Trajectory form of the Impossible date test and its date range.'),
+        (0, 'qc:p092:s4:01', 'answers', 'Trajectory form of the test with the JULD limits.'),
+    ],
+    'm12': [
+        (0, 'qc:p093:s4:04', 'answers', 'Trajectory Global range test limits for pressure, temperature and salinity.'),
+        (0, 'qc:p093:s4:05', 'answers', 'Flags applied for the trajectory Global range test limits.'),
+    ],
+    'm13': [
+        (0, 'qc:p093:s4:04', 'answers', 'Trajectory Global range test limits for pressure, temperature and salinity.'),
+        (0, 'qc:p093:s4:05', 'answers', 'Flags applied for the trajectory Global range test limits.'),
+    ],
+    'm14': [
+        (0, 'qc:p093:s4:04', 'answers', 'Trajectory Global range test limits for pressure, temperature and salinity.'),
+        (0, 'qc:p093:s4:05', 'answers', 'Flags applied for the trajectory Global range test limits.'),
+    ],
+    'm15': [
+        (0, 'qc:p075:s3.10:00', 'answers', 'Deep-Argo aims to sample to 6000 dbar.'),
+    ],
+    'm16': [
+        (0, 'qc:p092:s4:01', 'answers', 'Latitude and longitude ranges of the Impossible location test.'),
+    ],
+    'm17': [
+        (0, 'qc:p092:s4:01', 'answers', 'Impossible location test: sensible latitude and longitude ranges.'),
+        (0, 'qc:p011:s2.1.2:02', 'part', 'Position on land test: the position must be in an ocean.'),
+    ],
+    'm21': [
+        (0, 'um:p017:s2.2:00', 'answers', 'Core-Argo profiles contain pressure, temperature, salinity and conductivity.'),
+    ],
+    'm22': [
+        (0, 'qc:p061:s3.6:00', 'answers', 'Defines sensor drift.'),
+    ],
+    'm23': [
+        (0, 'qc:p057:s3.5.6:02', 'answers', 'Which salinity errors are adjustable or not.'),
+        (0, 'qc:p057:s3.5.6:03', 'answers', 'Cases that are adjusted and what is recorded.'),
+        (0, 'qc:p070:sfig70:00', 'answers', 'Decision tree for when to adjust salinity.'),
+    ],
+}
+
+CROSSCHECK_DROP = {
+    'c14': ['um:p080:s3.11:00'],
+    'c17': ['qc:p049:s3.3.2:13'],
+    'c31': ['qc:p052:s3.5.1:01'],
+    'c38': ['um:p099:s7.7:00'],
+    'c40': ['qc:p112:s6.4:01'],
+    'c42': ['qc:p029:s2.5:07'],
+    'm18': ['um:p016:s1.6:02'],
+    'm21': ['um:p067:s2.6:00'],
+    'm22': ['qc:p061:s3.6.1:00'],
+}
+
+DRAFT_LABELS = LABELS
+
+
+def _reconcile():
+    out = {}
+    for qid, parts in DRAFT_LABELS.items():
+        drop = set(CROSSCHECK_DROP.get(qid, []))
+        merged = [(name, [x for x in labels if x[0] not in drop]) for name, labels in parts]
+        for index, prefix, role, why in CROSSCHECK_ADD.get(qid, []):
+            merged[index][1].append((prefix, role, why))
+        out[qid] = merged
+    return out
+
+
+LABELS = _reconcile()
+
+
+def added_by_crosscheck(qid, prefix):
+    return any(e[1] == prefix for e in CROSSCHECK_ADD.get(qid, []))
+
+
+def records():
+    """One record per question, with the review status fields."""
+    for qid, parts in LABELS.items():
+        yield {"id": qid,
+               "parts": [{"part": name, "relevant": [x[0] for x in labels]} for name, labels in parts],
+               "status": STATUS, "human_reviewed": HUMAN_REVIEWED}

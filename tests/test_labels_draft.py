@@ -55,6 +55,20 @@ class DraftLabels(unittest.TestCase):
                 self.assertNotIn(prefix, labelled, (qid, prefix))
                 self.assertTrue(why.strip())
 
+    def test_labels_are_ai_checked_and_not_human_reviewed(self):
+        records = list(D.records())
+        self.assertEqual(len(records), 75)
+        self.assertEqual({(r["status"], r["human_reviewed"]) for r in records}, {("ai_checked", False)})
+
+    def test_counts_match_the_readme_and_no_question_lists_a_chunk_twice_in_a_part(self):
+        def pairs(labels):
+            return {(q, p) for q, parts in labels.items() for _, ls in parts for p, _, _ in ls}
+        self.assertEqual(len(pairs(D.DRAFT_LABELS)), 164)
+        self.assertEqual(len(pairs(D.LABELS)), 266)
+        for qid, parts in D.LABELS.items():
+            for _, labels in parts:
+                self.assertEqual(len(labels), len({x[0] for x in labels}), qid)
+
     def test_nothing_is_approved_yet(self):
         self.assertFalse((ROOT / "eval" / "labels.jsonl").exists())
 

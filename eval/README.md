@@ -179,6 +179,29 @@ and it is seeded (`SPLIT_SEED` in `build_questions.py`). Tune only on the 50
 development questions. Changing a held-out question or the list fails
 `tests/test_benchmark_v2.py`.
 
+## How the relevance labels were made
+
+1. **Drafted** by Claude from the corpus text (`eval/labels_draft.py`): 164 labels.
+2. **Re-derived independently** by a separate Claude subagent that was given only the
+   question text and the corpus chunks, with no draft label and no retriever: 268 labels.
+3. **Reconciled** by the drafting Claude session, which compared the two sets and
+   proposed the changes; the project owner accepted the proposal as a whole: 266 labels.
+
+Agreement between draft and blind sets over 75 questions: 18 full matches, 57 partial,
+none without overlap. The evidence is in `eval/crosscheck_report.md`.
+
+Every label has status `ai_checked` and `human_reviewed: false`. Nothing is approved and
+there is no `eval/labels.jsonl`.
+
+Limits:
+- Both labellers are Claude, so they can share the same mistakes. This is not a human check.
+- The reconciliation was done by the session that wrote the drafts, not by a third party.
+- `c01` and `c04` were exposed to retriever results during stage 2 (see above).
+- Human review covers only the 10 questions in `eval/spot_check.md`
+  (`c01 c04 c11 c25 c27 c42 m03 m04 m20 m21`), and `human_reviewed` stays false until that
+  review is done. These were picked by hand, not at random, so they do not give an
+  error rate for the rest.
+
 ## profile_retrieval
 
 The 15 legacy retrieval questions ("Find profiles with low salinity in the Bay of

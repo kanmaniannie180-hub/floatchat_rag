@@ -53,13 +53,16 @@ def render():
     chunks = {c["id"]: c for c in corpus.load_chunks()}
     ids = list(chunks)
     bs = batches(questions)
-    n_labels = sum(len(p[1]) for q in D.LABELS.values() for p in q)
+    # a chunk used in both parts of a question counts once
+    n_labels = sum(len({x[0] for _, ls in q for x in ls}) for q in D.LABELS.values())
     out = [
-        "# Draft relevance labels (stage 4)",
+        "# Relevance labels (stage 4)",
         "",
-        "**Status: DRAFT. Nothing here is approved.** Every question and label below has status `draft`.",
-        "Labels were written by reading the corpus text. No retriever was run on any benchmark question.",
-        "Nothing is written to `eval/labels.jsonl` until you approve a batch; `run_retrieval` must not be run on these questions until then.",
+        f"**Status: `{D.STATUS}`, human_reviewed: false. Nothing here is approved.** Drafted by Claude, re-derived "
+        "blind by a Claude subagent and reconciled (see `eval/crosscheck_report.md`).",
+        "Labels were written by reading the corpus text. No retriever was run to make them (for c01 and c04, see "
+        "`eval/README.md`).",
+        "Nothing is written to `eval/labels.jsonl` until you approve a batch.",
         "",
         f"{len(D.LABELS)} questions are labelled, with {n_labels} labels, in {len(bs)} batches of 10 "
         "(concept questions first, then the concept part of the mixed questions). "
@@ -74,7 +77,7 @@ def render():
         "Then tell me which batches are approved (with corrections). Approved batches are written to `eval/labels.jsonl` as:",
         "",
         "```json",
-        '{"id": "c01", "parts": [{"part": null, "relevant": ["qc:p108:s6.1:00:2c6881cb", "..."]}], "status": "approved", "batch": 1}',
+        '{"id": "c01", "parts": [{"part": null, "relevant": ["qc:p108:s6.1:00:2c6881cb", "..."]}], "status": "approved", "human_reviewed": true, "batch": 1}',
         "```",
         "",
         "**Corpus revision 2** (labels below refer to it): page numbers are dropped only when they are the first line "
@@ -112,14 +115,19 @@ def render():
                 for prefix, role, why in labels:
                     cid = resolve(prefix, ids)
                     c = chunks[cid]
-                    out += [f"- [ ] `{cid}` · **{role}** · {where(c)}", f"  Why relevant: {why}"]
+                    mark = " · added by cross-check" if D.added_by_crosscheck(qid, prefix) else ""
+                    out += [f"- [ ] `{cid}` · **{role}** · {where(c)} · `{D.STATUS}` · human_reviewed: false{mark}",
+                            f"  Why relevant: {why}"]
                     if cid in shown:
                         out += [f"  (chunk text shown above, under {shown[cid]})"]
                     else:
                         shown[cid] = qid
                         out += [quote(c["text"])]
                 out += [""]
-            out += ["Status: draft", ""]
+            if qid in D.CROSSCHECK_DROP:
+                removed = ", ".join(f"`{resolve(p, ids)}`" for p in D.CROSSCHECK_DROP[qid])
+                out += [f"*Removed by the cross-check:* {removed}", ""]
+            out += [f"Status: {D.STATUS} · human_reviewed: false", ""]
         out += [f"### Batch {n} near-misses (deliberately NOT relevant)", ""]
         for qid, prefix, why_not in D.NEAR_MISSES[n]:
             cid = resolve(prefix, ids)
