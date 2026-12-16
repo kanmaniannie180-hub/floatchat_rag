@@ -8,6 +8,8 @@ from unittest import mock
 import tests
 from answering import __main__ as cli
 from db.connection import READ_ONLY_URL, connect
+from rag3 import corpus
+from rag3.index import EMB
 from rag import llm_client
 
 QUESTION = "What does QC flag 4 mean, and how many floats are in the dataset?"
@@ -27,6 +29,8 @@ class CliTest(unittest.TestCase):
             connect(READ_ONLY_URL).close()
         except Exception:
             self.skipTest("database not reachable")
+        if not (corpus.CHUNKS.exists() and EMB.exists()):
+            self.skipTest("run: python -m rag3.corpus build and python -m rag3.index build")
         before = list(tests.ATTEMPTS)
         # a fake key: if the real client were used it would try to reach Gemini
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "fake-not-a-key"}), \

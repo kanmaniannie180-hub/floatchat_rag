@@ -163,6 +163,9 @@ def to_response(bundle, answer, llm):
 
 
 def commit():
+    built = os.environ.get("FLOATCHAT_COMMIT", "").strip()     # set in the Docker image, which has no .git
+    if built:
+        return built
     try:
         return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True,
                               check=True, timeout=10).stdout.strip()

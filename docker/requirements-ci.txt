@@ -1,0 +1,6 @@
+# Everything the test suite imports. google-genai is left out on purpose: no test may call Gemini.
+-r requirements-api.txt
+-r requirements-ui.txt
+httpx==0.28.1
+matplotlib==3.11.0
+chromadb==1.5.9

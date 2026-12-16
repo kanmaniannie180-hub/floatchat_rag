@@ -8,6 +8,9 @@ Developed for the Neural Nexus AI/ML Hackathon 2026.
 
 ---
 
+> **Status:** a prototype. Much of the description below is of the first version. See
+> [Known limitations](#️-known-limitations) before relying on any answer.
+
 ## 🚀 Problem Statement
 
 Oceanographic datasets contain thousands of profiles and hundreds of thousands of measurements.
@@ -318,66 +321,117 @@ FloatChat/
 
 ## ▶️ Running the Application
 
-Install dependencies:
+Python 3.13, Docker, and Poppler or Xpdf's `pdftotext` on PATH.
+
+### Install
 
 ```bash
-pip install -r requirements.txt
+python -m venv --system-site-packages .venv
+.venv\Scripts\python -m pip install -r docker/requirements-ci.txt     # use .venv/bin/python on Linux and macOS
+.venv\Scripts\python scripts/download_reference.py                     # the two Argo manuals (not in git)
+.venv\Scripts\python -m rag3.models fetch all                          # pinned ONNX models (not in git)
+.venv\Scripts\python -m rag3.corpus build                              # text corpus (not in git)
+.venv\Scripts\python -m rag3.index build                               # search index
 ```
 
-The assistant page talks only to the HTTP API (below), so start that first. Set `FLOATCHAT_API_URL` if it
-is not at `http://127.0.0.1:8000`.
+The committed corpus was built with `pdftotext` 4.00 (Xpdf). Other versions can give different chunks
+(Poppler 25.03 does), and then the evaluation labels no longer match. Check with
+`python -m rag3.corpus check`.
 
-Launch:
+### Database
 
 ```bash
-python -m streamlit run app.py
+copy .env.example .env          # set both passwords
+docker compose up -d --wait     # Postgres on 127.0.0.1:5433
+python -m db.ingest             # load views/data/raw
 ```
 
+### API and Streamlit (8100 and 8501)
 
-### HTTP API
+Run these with the virtual environment active. Port 8100 is used because 8000 is often taken.
 
 ```bash
-pip install -r api/requirements.txt
-docker compose up -d --wait
-python -m uvicorn api.app:app
+python -m uvicorn api.app:app --port 8100
+# in a second terminal (PowerShell: $env:FLOATCHAT_API_URL="http://127.0.0.1:8100")
+FLOATCHAT_API_URL=http://127.0.0.1:8100 python -m streamlit run app.py --server.port 8501
 ```
 
-`POST /answer`, `GET /health` and `GET /version` on 127.0.0.1:8000. The language model is a mock unless
-`FLOATCHAT_LLM=live` is set in the process environment and `GEMINI_API_KEY` is available. There is no
-authentication, so do not expose it beyond the local machine.
+The app's own default for `FLOATCHAT_API_URL` is `http://127.0.0.1:8000`, so set it as above.
 
-`POST /answer` allows 10 requests per 60 s per client (`FLOATCHAT_RATE_LIMIT`, `FLOATCHAT_RATE_WINDOW`).
-Answered and partial results are cached in memory for 3600 s, up to 256 entries (`FLOATCHAT_CACHE_TTL`,
-0 switches it off; `FLOATCHAT_CACHE_SIZE`). The cache key includes a fingerprint of the database (row counts,
-ingest time, row versions, view definitions), so a cached answer is not returned after the data changes;
-this replaces the earlier need to restart after re-ingesting. Request logs hold
-the question's length and a hash, never its text.
+The API has `POST /answer`, `GET /health` and `GET /version`. `POST /answer` allows 10 requests per 60 s
+per client (`FLOATCHAT_RATE_LIMIT`, `FLOATCHAT_RATE_WINDOW`). Answered and partial results are cached in
+memory for 3600 s, up to 256 entries (`FLOATCHAT_CACHE_TTL`, 0 switches it off; `FLOATCHAT_CACHE_SIZE`).
+The cache key includes a fingerprint of the database, so a cached answer is not returned after the data
+changes. Request logs hold the question's length and a hash, never its text.
+
+### Everything in Docker
+
+After the model, corpus and index steps above (they are mounted into the container, not copied into the
+image):
+
+```bash
+docker compose -f docker-compose.stack.yml up -d --build --wait    # http://127.0.0.1:8501
+docker compose -f docker-compose.stack.yml down -v                 # removes this stack's containers and data
+```
+
+The stack has its own database and volume, separate from the development database above. It uses the
+mock model and passes no API key to any container. The images and build cache need several GB of disk.
+
+### Mock by default, and live mode
+
+The language model is a **mock** unless live mode is asked for: answer text is then a placeholder, while
+retrieval and data values are real. For live answers, run the API outside Docker with `FLOATCHAT_LLM=live`
+set in the process environment and `GEMINI_API_KEY` in the environment or `.env`. A key alone, or
+`FLOATCHAT_LLM` in `.env`, does not switch it on. Every live question is billed.
+
+### Tests
+
+```bash
+docker compose up -d --wait                       # without the database, database tests are skipped
+python -m unittest discover -s tests -t .
+python scripts/scan_secrets.py                    # tracked files and git history
+```
+
+No test calls Gemini. CI (`.github/workflows/ci.yml`) runs the suite against a Postgres service with the
+mock model; it does not build the text corpus, so the tests that need the corpus or index are skipped
+there. Its secret scan currently fails on this repository's history (KI-01 in `docs/known_issues.md`).
+
+---
+
+## ⚠️ Known limitations
+
+What the evaluations in `eval/README.md` support is narrow. They do not show that answers are correct.
+
+- **Mixed questions get almost no data answers.** In the last live run (12 mixed questions, provisional,
+  not yet graded), all 9 answerable data parts were declined before any query ran; only manual parts were
+  answered. On the 20 fresh planner questions, 4 were correct, 1 was a wrong number with no warning,
+  7 were wrongly declined and 8 declined by design.
+- **The answer checks have a blind spot.** They check that every sentence has a citation and every number
+  is in a cited source. They cannot tell that a right number is attached to the wrong claim, or that a
+  statement without a number is false. A passed answer can be wrong.
+- **Evaluation labels are AI-checked, not human-reviewed.**
+- **The rate limit is held in memory**, per process, and resets on restart. Behind Streamlit, all users
+  share one client address and so one limit.
+- **The API has no authentication.** Keep it on your own machine. The Docker stack publishes it on
+  127.0.0.1 only.
+- **Old Streamlit visuals were removed** from the Assistant page when it moved to the API: temperature
+  and salinity plots of the top profile, the map and highlight cards, the debug table and similarity
+  distances.
+- **The local Python environment changed outside this project.** On 2026-12-16 at 18:52 packages
+  (including `fastapi` 0.168.1 and `opentelemetry-api` 1.46.1) were installed into the user-wide Python,
+  which `.venv` also reads; `chromadb` then failed to import. `.venv` pins `fastapi==0.135.1` and
+  `opentelemetry-api==1.42.1`. What installed them is not known.
+- **A key was committed to git history** (KI-01). Revoke it.
+- The other open issues are in `docs/known_issues.md` and `docs/phase4.md`.
 
 ---
 
 ## 📈 Example RAG Workflow
 
-Question:
-
-```text
-Which profiles indicate deep ocean conditions?
-```
-
-Retrieved Profiles:
-
-```text
-1902676_9
-1902674_63
-1902677_46
-```
-
-Scientific Explanation:
-
-```text
-All profiles indicate deep ocean conditions due to
-maximum observed pressures near 2000 dbar,
-corresponding to depths of approximately 2000 meters.
-```
+The first version of this project answered from ChromaDB profile search and Gemini. The application now
+routes a question to the manuals (hybrid search and reranker) or to SQL over the database, or both, and
+declines when it cannot apply every condition. The sections above the running instructions describe the
+first version where they mention ChromaDB.
 
 ---
 
