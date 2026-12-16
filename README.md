@@ -376,7 +376,7 @@ Run these with the virtual environment active. Port 8100 is used because 8000 is
 ```bash
 python -m uvicorn api.app:app --port 8100 --no-proxy-headers
 # in a second terminal (PowerShell: $env:FLOATCHAT_API_URL="http://127.0.0.1:8100")
-FLOATCHAT_API_URL=http://127.0.0.1:8100 python -m streamlit run app.py --server.port 8501
+FLOATCHAT_API_URL=http://127.0.0.1:8100 python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501
 ```
 
 The default for `FLOATCHAT_API_URL` is `http://127.0.0.1:8100`; set it only if the API is elsewhere.

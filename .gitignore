@@ -17,3 +17,6 @@ models/*
 data/text_corpus/chunks.jsonl
 data/text_corpus/embeddings.npy
 data/text_corpus/embeddings_meta.json
+
+# process records and logs of the deploy scripts
+deploy/.run/
