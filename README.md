@@ -40,12 +40,10 @@ to enable natural language interaction with ARGO ocean data.
 
 Users can ask:
 
-* Which profiles indicate deep ocean conditions?
-* Find profiles with high salinity levels.
-* Which profiles show the warmest temperatures?
-* Compare deep and surface ocean conditions.
+* What was the temperature at the deepest level of float 1902669, cycle 3? (tested; data path)
+* What is a float cycle in the Argo sense? (tested as the first half of a mixed question; concept path, from the manuals)
 
-and receive evidence-backed scientific explanations.
+See [Example Questions](#-example-questions) for how each was tested.
 
 ---
 
