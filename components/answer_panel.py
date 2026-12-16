@@ -20,7 +20,7 @@ def render_llm_mode():
         return
     st.sidebar.write(f"LLM mode: **{health['llm']}**")
     st.sidebar.caption(api_client.mode_label(health["llm"]))
-    if health.get("database") != "ok":
+    if health.get("status") != "ok":
         st.sidebar.warning("The API cannot use its database.")
 
 

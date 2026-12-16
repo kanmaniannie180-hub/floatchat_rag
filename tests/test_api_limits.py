@@ -13,6 +13,8 @@ from api.limits import AnswerCache, Config, cache_key
 from tests.answering_fakes import declined_outcome, pipeline
 
 QUESTION = "How many profiles did float 1900121 record?"
+TOKEN = "fake-test-token-not-real"
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
 class Clock:
@@ -37,12 +39,12 @@ class Factory:
 
 
 def client(factory=None, clock=None, mode="mock", **config):
-    return TestClient(app_for(factory, clock, mode, **config))
+    return TestClient(app_for(factory, clock, mode, **config), headers=AUTH)
 
 
 def app_for(factory=None, clock=None, mode="mock", data=lambda: "data", **config):
     return api.create_app(mode, factory or Factory(), lambda: None, Config(**config), clock or Clock(),
-                          data_fingerprint=data)
+                          data_fingerprint=data, token=TOKEN)
 
 
 def ask(app, question=QUESTION):
@@ -140,7 +142,7 @@ class RateLimitTest(unittest.TestCase):
 
     def test_each_client_has_its_own_limit(self):
         app = app_for(rate_limit=1)
-        one, two = (TestClient(app, client=(host, 1)) for host in ("10.0.0.1", "10.0.0.2"))
+        one, two = (TestClient(app, client=(host, 1), headers=AUTH) for host in ("10.0.0.1", "10.0.0.2"))
         self.assertEqual([ask(c).status_code for c in (one, two, one, two)], [200, 200, 429, 429])
 
     def test_defaults_and_environment(self):
@@ -152,7 +154,8 @@ class RateLimitTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Config.from_env(bad)
         with mock.patch.dict(os.environ, {"FLOATCHAT_RATE_LIMIT": "1"}):
-            app = TestClient(api.create_app("mock", Factory(), lambda: None, data_fingerprint=lambda: "d"))
+            app = TestClient(api.create_app("mock", Factory(), lambda: None, data_fingerprint=lambda: "d",
+                                            token=TOKEN), headers=AUTH)
             self.assertEqual([ask(app).status_code, ask(app).status_code], [200, 429])
 
 
@@ -185,7 +188,7 @@ class CacheTest(unittest.TestCase):
 
     def test_not_returned_after_the_database_changes(self):
         factory, state = Factory(), ["before"]
-        app = TestClient(app_for(factory, data=lambda: state[0]))
+        app = TestClient(app_for(factory, data=lambda: state[0]), headers=AUTH)
         ask(app)
         self.assertTrue(ask(app).json()["cached"])
         state[0] = "after"

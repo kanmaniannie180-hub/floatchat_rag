@@ -14,6 +14,7 @@ from streamlit.testing.v1 import AppTest
 from components import api_client
 
 ROOT = Path(__file__).resolve().parents[1]
+TOKEN = "fake-test-token-not-real"
 ANSWER = {"llm": "mock", "route": "mixed", "status": "partial", "answer": "MOCK answer text", "cached": False,
           "sentences": [{"text": "MOCK", "citations": ["um:p1"]}], "problems": [],
           "parts": {"data": {"status": "declined", "answer": "no"}},
@@ -27,10 +28,11 @@ class FakeApi:
 
     def __init__(self, replies):
         fake = self
-        self.replies, self.posted = replies, []
+        self.replies, self.posted, self.sent = replies, [], []      # sent: (path, Authorization)
 
         class Handler(BaseHTTPRequestHandler):
             def reply(self):
+                fake.sent.append((self.path, self.headers.get("Authorization")))
                 status, body, headers = fake.replies[self.path]
                 self.send_response(status)
                 for name, value in headers.items():
@@ -50,7 +52,8 @@ class FakeApi:
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.env = mock.patch.dict(os.environ, {"FLOATCHAT_API_URL": f"http://127.0.0.1:{self.server.server_port}/"})
+        self.env = mock.patch.dict(os.environ, {"FLOATCHAT_API_URL": f"http://127.0.0.1:{self.server.server_port}/",
+                                                "FLOATCHAT_API_TOKEN": TOKEN})
 
     def __enter__(self):
         self.env.start()
@@ -63,7 +66,7 @@ class FakeApi:
 
 
 def down():
-    return mock.patch.dict(os.environ, {"FLOATCHAT_API_URL": "http://127.0.0.1:1"})
+    return mock.patch.dict(os.environ, {"FLOATCHAT_API_URL": "http://127.0.0.1:1", "FLOATCHAT_API_TOKEN": TOKEN})
 
 
 def healthy(mode="mock", answer=(200, ANSWER, {})):
@@ -108,8 +111,30 @@ class ClientTest(unittest.TestCase):
         with healthy(answer=(200, b"<html>not ours</html>", {})):
             with self.assertRaisesRegex(api_client.ApiError, "did not reply like"):
                 api_client.ask("q")
-        with FakeApi({"/health": (503, {"database": "unavailable", "llm": "mock"}, {})}):
-            self.assertEqual(api_client.health()["database"], "unavailable")
+        with FakeApi({"/health": (503, {"status": "unavailable", "llm": "mock"}, {})}):
+            self.assertEqual(api_client.health()["status"], "unavailable")
+
+    def test_the_token_is_sent_with_each_request(self):
+        with healthy() as fake:
+            api_client.health()
+            api_client.ask("q")
+        self.assertEqual(fake.sent, [("/health", f"Bearer {TOKEN}"), ("/answer", f"Bearer {TOKEN}")])
+
+    def test_without_a_token_no_request_is_made(self):
+        with healthy() as fake, mock.patch.dict(os.environ, {"FLOATCHAT_API_TOKEN": " "}):
+            for call in (api_client.health, lambda: api_client.ask("q")):
+                with self.assertRaises(api_client.ApiError) as caught:
+                    call()
+                self.assertEqual(caught.exception.code, "no_token")
+        self.assertEqual(fake.sent, [])
+
+    def test_a_redirect_is_not_followed_with_the_token(self):
+        with healthy() as elsewhere:
+            target = f"{api_client.api_url()}/health"
+            with FakeApi({"/health": (302, {}, {"Location": target})}) as fake:
+                with self.assertRaises(api_client.ApiError):
+                    api_client.health()
+        self.assertEqual((len(fake.sent), elsewhere.sent), (1, []))
 
 
 def panel():
@@ -155,6 +180,24 @@ class PanelTest(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertIn("MOCK answer text", shown(app))
         self.assertIn("LLM mode: **live**", shown(app))
+
+
+class TokenOnScreenTest(unittest.TestCase):
+    def test_the_app_says_when_the_token_is_missing_and_calls_nothing(self):
+        with healthy() as fake, mock.patch.dict(os.environ, {"FLOATCHAT_API_TOKEN": ""}):
+            app = ask_in(AppTest.from_function(panel, default_timeout=30))
+        self.assertFalse(app.exception)
+        self.assertEqual(sum("FLOATCHAT_API_TOKEN is not set" in e.value for e in app.error), 2)
+        self.assertEqual(fake.sent, [])
+
+    def test_the_app_never_shows_the_token(self):
+        rejected = (401, {"error": {"code": "unauthorized", "message": "not accepted"}}, {})
+        for answer in ((200, ANSWER, {}), rejected):
+            with healthy(answer=answer):
+                app = ask_in(AppTest.from_function(panel, default_timeout=30))
+            everything = shown(app) + " ".join(e.label for e in app.expander)
+            self.assertNotIn(TOKEN, everything)
+        self.assertIn("not accepted", shown(app))
 
 
 class IsolationTest(unittest.TestCase):

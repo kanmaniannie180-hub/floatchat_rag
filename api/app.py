@@ -3,13 +3,17 @@
     python -m uvicorn api.app:app          # 127.0.0.1:8000, MOCK language model
 
   POST /answer    {"question": "..."} -> the answer, its evidence and the data result
-  GET  /health    the database, and the LLM status: "mock", "live" or "not configured"
+  GET  /health    "ok" or "unavailable" (database), and the LLM status: "mock", "live" or
+                  "not configured"; open, with no version details
   GET  /version   corpus hash, model name, commit
 
 The language model is a MOCK unless FLOATCHAT_LLM=live is set in the process
 environment (a line in .env does not switch it on). Live also needs GEMINI_API_KEY
-(environment or .env); every live request is billed. There is no authentication: do not
-expose this beyond the local machine.
+(environment or .env); every live request is billed.
+
+POST /answer and GET /version need "Authorization: Bearer <FLOATCHAT_API_TOKEN>"
+(api/auth.py). Without a configured token they answer 503. This is one shared token over
+plain HTTP: do not expose the API beyond the local machine.
 
 Errors are {"error": {"code": ..., "message": ...}}.
 
@@ -36,7 +40,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import pg8000.dbapi
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -47,6 +51,7 @@ from answering.generate import generate
 from api.limits import AnswerCache, Config, RateLimiter, cache_key
 from answering.mock_llm import MockLlm
 from answering.pipeline import Pipeline
+from api import auth
 from api.fingerprint import fingerprint
 from config import GEMINI_MODEL
 from db.connection import connect, load_env
@@ -68,6 +73,13 @@ class ApiError(Exception):
 
 def error_body(code, message):
     return {"error": {"code": code, "message": message}}
+
+
+def require_token(request: Request):
+    """Second lock on the protected routes: they run only if the middleware let the token in,
+    however the path was written."""
+    if not getattr(request.state, "authenticated", False):
+        raise ApiError(*auth.UNAUTHORIZED)
 
 
 class Question(BaseModel):
@@ -196,7 +208,7 @@ async def lifespan(app):
 
 
 def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=check_database,
-               config=None, clock=time.monotonic, data_fingerprint=database_fingerprint):
+               config=None, clock=time.monotonic, data_fingerprint=database_fingerprint, token=None):
     """llm_mode: "mock" or "live"; by default FLOATCHAT_LLM, else "mock".
     clock drives the rate limit and cache expiry."""
     mode = (llm_mode or os.environ.get(MODE_VARIABLE) or "mock").strip().lower()
@@ -205,6 +217,7 @@ def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=che
     lock = threading.Lock()         # the tokenizers and models are shared between requests
     started_at = commit()           # the code that is running, not a later checkout
     config = config or Config.from_env()
+    token = auth.token_from_env() if token is None else token
     limiter = RateLimiter(config.rate_limit, config.rate_window, clock)
     cache = AnswerCache(config.cache_ttl, config.cache_size, clock)
 
@@ -225,11 +238,20 @@ def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=che
     async def log_and_limit(request: Request, call_next):
         started = time.perf_counter()
         request_id = uuid.uuid4().hex
-        path = request.url.path
-        wait = None
-        if request.method == "POST" and path == "/answer":
+        path = request.scope["path"].removeprefix(request.scope.get("root_path", ""))
+        refused = wait = None
+        if (request.method, path) in auth.PROTECTED:
+            refused = auth.refusal(token, request.headers.get("authorization"))
+            request.state.authenticated = refused is None
+        # only requests that passed authentication count toward the limit
+        if refused is None and request.method == "POST" and path == "/answer":
             wait = limiter.retry_after(request.client.host if request.client else "unknown")
-        if wait is not None:
+        if refused is not None:
+            status, code, message = refused
+            request.state.error = code
+            response = JSONResponse(error_body(code, message), status_code=status,
+                                    headers={"WWW-Authenticate": "Bearer"} if status == 401 else None)
+        elif wait is not None:
             request.state.error = "rate_limited"
             response = JSONResponse(error_body("rate_limited", f"Too many requests. Try again in {wait} s."),
                                     status_code=429, headers={"Retry-After": str(wait)})
@@ -268,7 +290,7 @@ def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=che
         request.state.error = code
         return JSONResponse(error_body(code, str(error.detail)), status_code=error.status_code)
 
-    @app.post("/answer")
+    @app.post("/answer", dependencies=[Depends(require_token)])
     def post_answer(body: Question, request: Request):
         digest = hashlib.sha256(body.question.encode("utf8", "replace")).hexdigest()
         request.state.question = {"question_length": len(body.question), "question_hash": digest[:16],
@@ -302,16 +324,16 @@ def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=che
             raise ApiError(500, "internal_error", "The request failed.") from None
 
     @app.get("/health")
-    def health():
-        body = {"status": "ok", "database": "ok", "llm": llm_status()}
+    def health(request: Request):
+        body = {"status": "ok", "llm": llm_status()}          # open to anyone: nothing more
         try:
             database_check()
         except ApiError as error:
-            body.update(status="unavailable", database="unavailable", **error_body(error.code, error.message))
-            return JSONResponse(body, status_code=error.status)
+            request.state.error = error.code
+            return JSONResponse(dict(body, status="unavailable"), status_code=error.status)
         return body
 
-    @app.get("/version")
+    @app.get("/version", dependencies=[Depends(require_token)])
     def version():
         return {"corpus_hash": corpus_hash(), "model": GEMINI_MODEL, "commit": started_at, "llm": llm_status()}
 

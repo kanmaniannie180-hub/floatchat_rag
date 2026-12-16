@@ -1,7 +1,9 @@
 """The Streamlit app's only way to the data and the model: the HTTP API.
 
-Standard library only. It holds no key and reads no .env; the one setting is
-FLOATCHAT_API_URL (default http://127.0.0.1:8000).
+Standard library only. It holds no model key and reads no .env. Settings, from the
+environment: FLOATCHAT_API_URL (default http://127.0.0.1:8000) and FLOATCHAT_API_TOKEN, the
+API's bearer token. The token is sent with each request and never shown; without it no
+request is made. Redirects are refused, so the token goes to that address only.
 """
 import json
 import os
@@ -11,6 +13,9 @@ import urllib.request
 DEFAULT_URL = "http://127.0.0.1:8000"
 ANSWER_TIMEOUT = 180        # the first question loads the search models
 HEALTH_TIMEOUT = 5
+TOKEN_VARIABLE = "FLOATCHAT_API_TOKEN"
+NO_TOKEN = (f"{TOKEN_VARIABLE} is not set, so nothing was sent to the API. Set it to the API's token "
+            "and restart this app.")
 MODE_LABELS = {
     "mock": "MOCK: no model is called. Answer text is a placeholder.",
     "live": "LIVE: answers are written by Gemini. Each question is billed.",
@@ -30,21 +35,30 @@ def api_url():
     return (os.environ.get("FLOATCHAT_API_URL", "").strip() or DEFAULT_URL).rstrip("/")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 def mode_label(mode):
     return MODE_LABELS.get(mode, f"Unknown LLM mode: {mode}")
 
 
 def _request(path, payload, timeout):
     """(status, parsed JSON, headers). ApiError if the API cannot be reached or is not ours."""
+    token = os.environ.get(TOKEN_VARIABLE, "").strip()
+    if not token:
+        raise ApiError("no_token", NO_TOKEN)
     url = api_url()
     if not url.startswith(("http://", "https://")):
         raise ApiError("api_unavailable", "FLOATCHAT_API_URL must start with http:// or https://.")
     down = ApiError("api_unavailable", f"The API at {url} is not reachable. "
                     "Start it with: python -m uvicorn api.app:app")
     data = None if payload is None else json.dumps(payload).encode("utf8")
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))     # a local API
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())     # a local API
     try:
-        request = urllib.request.Request(url + path, data, {"Content-Type": "application/json"})
+        request = urllib.request.Request(url + path, data, {"Content-Type": "application/json",
+                                                            "Authorization": f"Bearer {token}"})
         try:
             with opener.open(request, timeout=timeout) as response:
                 status, raw, headers = response.status, response.read(), response.headers

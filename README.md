@@ -346,6 +346,22 @@ docker compose up -d --wait     # Postgres on 127.0.0.1:5433
 python -m db.ingest             # load views/data/raw
 ```
 
+### API token
+
+`POST /answer` and `GET /version` need a bearer token; `GET /health` is open and returns only a status and
+the LLM mode. Set `FLOATCHAT_API_TOKEN` in the environment of both the API and Streamlit (a line in
+`.env` is not read). **It is not the Gemini key.** Never reuse `GEMINI_API_KEY` for it: make up a
+separate random value, for example:
+
+```bash
+export FLOATCHAT_API_TOKEN=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+# PowerShell: $env:FLOATCHAT_API_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+curl -H "Authorization: Bearer $FLOATCHAT_API_TOKEN" http://127.0.0.1:8100/version
+```
+
+Use the same value in every terminal that needs it. Without a token the two endpoints answer 503
+`auth_not_configured`; with a wrong one, 401 `unauthorized`; and the Streamlit app sends nothing.
+
 ### API and Streamlit (8100 and 8501)
 
 Run these with the virtual environment active. Port 8100 is used because 8000 is often taken.
@@ -356,7 +372,8 @@ python -m uvicorn api.app:app --port 8100
 FLOATCHAT_API_URL=http://127.0.0.1:8100 python -m streamlit run app.py --server.port 8501
 ```
 
-The app's own default for `FLOATCHAT_API_URL` is `http://127.0.0.1:8000`, so set it as above.
+The app's own default for `FLOATCHAT_API_URL` is `http://127.0.0.1:8000`, so set it as above: the app
+sends the token to whatever answers at that address.
 
 The API has `POST /answer`, `GET /health` and `GET /version`. `POST /answer` allows 10 requests per 60 s
 per client (`FLOATCHAT_RATE_LIMIT`, `FLOATCHAT_RATE_WINDOW`). Answered and partial results are cached in
@@ -370,12 +387,13 @@ After the model, corpus and index steps above (they are mounted into the contain
 image):
 
 ```bash
+# FLOATCHAT_API_TOKEN must already be set in this shell; the stack has no default token
 docker compose -f docker-compose.stack.yml up -d --build --wait    # http://127.0.0.1:8501
 docker compose -f docker-compose.stack.yml down -v                 # removes this stack's containers and data
 ```
 
 The stack has its own database and volume, separate from the development database above. It uses the
-mock model and passes no API key to any container. The images and build cache need several GB of disk.
+mock model and passes no Gemini key to any container. The images and build cache need several GB of disk.
 
 ### Mock by default, and live mode
 
@@ -412,8 +430,9 @@ What the evaluations in `eval/README.md` support is narrow. They do not show tha
 - **Evaluation labels are AI-checked, not human-reviewed.**
 - **The rate limit is held in memory**, per process, and resets on restart. Behind Streamlit, all users
   share one client address and so one limit.
-- **The API has no authentication.** Keep it on your own machine. The Docker stack publishes it on
-  127.0.0.1 only.
+- **Authentication is minimal:** one shared token for everyone, sent over plain HTTP, with no expiry and
+  no limit on failed attempts. `GET /health` and the API's `/docs` page are open. The Docker stack
+  publishes its ports on 127.0.0.1 only; keep it that way.
 - **Old Streamlit visuals were removed** from the Assistant page when it moved to the API: temperature
   and salinity plots of the top profile, the map and highlight cards, the debug table and similarity
   distances.

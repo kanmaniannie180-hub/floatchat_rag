@@ -14,6 +14,8 @@ from tests.answering_fakes import pipeline
 
 QUESTION = "How many profiles did float 1900121 record?"
 SECRET = "test-key-not-real"
+TOKEN = "fake-test-token-not-real"
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
 @contextmanager
@@ -26,7 +28,7 @@ def data():
 
 
 def client(mode="mock", factory=fake_pipeline, check=lambda: None):
-    return TestClient(api.create_app(mode, factory, check, data_fingerprint=data))
+    return TestClient(api.create_app(mode, factory, check, data_fingerprint=data, token=TOKEN), headers=AUTH)
 
 
 def no_database():
@@ -45,8 +47,8 @@ class AnswerTest(unittest.TestCase):
     def test_answer_uses_the_mock_by_default(self):
         with mock.patch.dict(os.environ), mock.patch.object(llm_client, "generate") as live:
             os.environ.pop(api.MODE_VARIABLE, None)
-            app = api.create_app(None, fake_pipeline, data_fingerprint=data)
-            response = TestClient(app).post("/answer", json={"question": QUESTION})
+            app = api.create_app(None, fake_pipeline, data_fingerprint=data, token=TOKEN)
+            response = TestClient(app, headers=AUTH).post("/answer", json={"question": QUESTION})
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual((body["llm"], body["status"], body["route"]), ("mock", "answered", "data"))
@@ -58,7 +60,8 @@ class AnswerTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": SECRET}), \
              mock.patch.object(llm_client, "generate") as live:
             os.environ.pop(api.MODE_VARIABLE, None)
-            app = TestClient(api.create_app(None, fake_pipeline, lambda: None, data_fingerprint=data))
+            app = TestClient(api.create_app(None, fake_pipeline, lambda: None, data_fingerprint=data,
+                                            token=TOKEN), headers=AUTH)
             self.assertEqual(app.post("/answer", json={"question": QUESTION}).json()["llm"], "mock")
             self.assertEqual(app.get("/health").json()["llm"], "mock")
         live.assert_not_called()
@@ -90,7 +93,7 @@ class HealthAndVersionTest(unittest.TestCase):
     def test_health(self):
         response = client().get("/health")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"status": "ok", "database": "ok", "llm": "mock"})
+        self.assertEqual(response.json(), {"status": "ok", "llm": "mock"})
 
     def test_version(self):
         body = client().get("/version").json()
@@ -101,16 +104,15 @@ class HealthAndVersionTest(unittest.TestCase):
 
 class MissingDatabaseTest(unittest.TestCase):
     def test_answer_and_health_return_503_with_a_message(self):
-        app = TestClient(api.create_app("mock"))          # the real database code
+        app = TestClient(api.create_app("mock", token=TOKEN), headers=AUTH)     # the real database code
         with no_database(), self.assertLogs("floatchat.api"):
             answer = app.post("/answer", json={"question": QUESTION})
             health = app.get("/health")
-        for response in (answer, health):
-            self.assertEqual(response.status_code, 503)
-            self.assertEqual(response.json()["error"]["code"], "database_unavailable")
-            self.assertIn("docker compose", response.json()["error"]["message"])
-            self.assertNotIn("Traceback", response.text)
-        self.assertEqual((health.json()["database"], health.json()["llm"]), ("unavailable", "mock"))
+        self.assertEqual(answer.status_code, 503)
+        self.assertEqual(answer.json()["error"]["code"], "database_unavailable")
+        self.assertIn("docker compose", answer.json()["error"]["message"])
+        self.assertNotIn("Traceback", answer.text)
+        self.assertEqual((health.status_code, health.json()), (503, {"status": "unavailable", "llm": "mock"}))
 
 
 class LiveSettingTest(unittest.TestCase):
