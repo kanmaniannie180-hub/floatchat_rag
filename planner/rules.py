@@ -13,6 +13,7 @@ from core.query_engine import parse_query
 from core.utils import normalize_text
 from db.queries import DEPTH_BINS
 from db.regions import REGIONS, region_for_text
+from planner.coverage import (DEEPER, LIMITS, RANGE, SHALLOWER, TOP, data_clause, leftover)
 from planner.declines import check_plan, check_text, declined
 from planner.plan import (Compare, DataPlan, Decline, Level, QueryPlan, Scope, Threshold,
                           UiCommand)
@@ -43,7 +44,6 @@ NUMBER = r"(-?\d+(?:\.\d+)?)"
 ABOVE = re.compile(rf"\b(?:above|over|greater than|more than|higher than|exceeds?|exceeding|"
                    rf"warmer than|saltier than)\s+{NUMBER}")
 BELOW = re.compile(rf"\b(?:below|under|less than|lower than|colder than|fresher than)\s+{NUMBER}")
-RANGE = re.compile(rf"(?:between|from)?\s*{NUMBER}\s*(?:and|to|-)\s*{NUMBER}\s*dbar")
 METRES = re.compile(r"\b\d+(?:\.\d+)?\s*(?:m|meters?|metres?)\b")
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august",
           "september", "october", "november", "december")
@@ -59,9 +59,12 @@ def _variable(q):
     found = set()
     if re.search(r"\btemp(erature)?\b|warmer|warmest|colder|coldest|°c", q):
         found.add("temperature")
-    if re.search(r"salinity|\bpsal\b|saltier|saltiest|fresher|freshest|\bpsu\b", q):
+    if re.search(r"how (warm|cold|hot)\b", q):
+        found.add("temperature")
+    if re.search(r"salinity|\bpsal\b|saltier|saltiest|fresher|freshest|\bpsu\b|how (salty|fresh)\b", q):
         found.add("salinity")
-    if re.search(r"pressure|(maximum|max|deepest|greatest) depth|depth reached", q):
+    if re.search(r"pressure|(maximum|max|deepest|greatest) depth|depth reached|how deep\b",
+                 _without_limits(q)):
         found.add("pressure")
     if len(found) > 1:
         raise _Ambiguous("Name one variable (temperature, salinity or pressure); "
@@ -69,12 +72,28 @@ def _variable(q):
     return found.pop() if found else None
 
 
+def _without_limits(q):
+    for pattern in LIMITS:
+        q = pattern.sub(" ", q)
+    return q
+
+
 def _level(q, variable):
     if METRES.search(q):
         raise _Ambiguous("Depths are pressures in dbar here, not metres. Give the range in dbar.")
-    match = RANGE.search(q)
-    if match:
-        return Level(kind="range", low=float(match.group(1)), high=float(match.group(2)))
+    for pattern, kind in ((TOP, "top"), (RANGE, "range"), (DEEPER, "deeper"), (SHALLOWER, "shallower")):
+        match = pattern.search(q)
+        if not match:
+            continue
+        try:
+            if kind == "top":
+                return Level(kind="range", low=0, high=float(match.group(1)))
+            if kind == "range":
+                return Level(kind="range", low=float(match.group(1)), high=float(match.group(2)))
+            key = "low" if kind == "deeper" else "high"
+            return Level(kind=kind, **{key: float(match.group(1))})
+        except ValueError:
+            raise _Ambiguous("That pressure range is outside 0 to 2500 dbar.", "unsupported_operation")
     if variable != "pressure":
         if "surface" in q:
             return Level(kind="surface")
@@ -86,12 +105,16 @@ def _level(q, variable):
 def _scope(q, ctx, regions):
     floats = re.findall(r"\bfloat\s+(\d+)", q) or [f for f in sorted(ctx.float_ids)
                                                     if re.search(rf"\b{f}\b", q)]
-    q_nocyc = re.sub(r"\bfloat\s+\d+", " ", q)
+    q_nocyc = re.sub(r"\bfloat\s+\d+", " ", _without_limits(q))
     single = re.search(r"\bcycle\s+(\d+)", q_nocyc)
+    cycle = int(single.group(1)) if single else None
+    end = re.search(r"\b(first|last) cycle\b", q)
+    if cycle is None and end and floats and floats[0] in ctx.cycles:
+        cycle = (min if end.group(1) == "first" else max)(ctx.cycles[floats[0]])
     year = re.search(r"\b((?:19|20)\d{2})\b", q_nocyc)
     month = next((i + 1 for i, name in enumerate(MONTHS) if re.search(rf"\b{name}\b", q_nocyc)), None)
     return Scope(float_id=floats[0] if floats else None,
-                 cycle=int(single.group(1)) if single else None,
+                 cycle=cycle,
                  region=regions[0] if len(regions) == 1 else None,
                  year=int(year.group(1)) if year else None, month=month)
 
@@ -133,8 +156,8 @@ def _data_plan(q, ctx):
     pair = _cycle_pair(q)
     scope = _scope(q, ctx, regions)
     wants_where = bool(WHERE.search(q))
-    threshold = _threshold(q, variable)
-    vague = VAGUE.search(re.sub(r"\bhow much (warmer|colder)\b", "", q))
+    threshold = _threshold(_without_limits(q), variable)
+    vague = VAGUE.search(re.sub(r"\bhow (much )?(warm|hot|cold|cool|salty|fresh)(er)?\b", "", q))
     if vague and threshold is None:
         raise _Ambiguous(f"'{vague.group(1)}' is not a number I can test. Give a threshold, "
                          "for example 'above 29 °C'.")
@@ -174,15 +197,6 @@ def _data_plan(q, ctx):
             raise _Ambiguous("A first-crossing question needs a float and a cycle.")
         return DataPlan(operation="depth_profile", variable=variable, scope=scope, threshold=threshold)
 
-    # ---- depth profile
-    if re.search(r"depth profile|vertical profile|profile of|by depth|each depth|per depth|depth bin|"
-                 r"with depth|versus depth", q):
-        if variable not in ("temperature", "salinity"):
-            raise _Ambiguous("Say which variable to profile: temperature or salinity.")
-        if scope.is_global:
-            raise _Ambiguous("Say which float, cycle or region to profile.")
-        return DataPlan(operation="depth_profile", variable=variable, scope=scope)
-
     # ---- profile fields: latest cycle, first / last date
     if re.search(r"(latest|last|highest|maximum|max) cycle|cycle number", q):
         return DataPlan(operation="max", field="cycle", scope=scope)
@@ -192,11 +206,33 @@ def _data_plan(q, ctx):
         if re.search(r"last|latest|most recent", q):
             return DataPlan(operation="max", field="date", scope=scope)
 
+    # ---- depth profile
+    if re.search(r"depth profile|vertical profile|profile of|by depth|each depth|per depth|depth bin|"
+                 r"with depth|versus depth", q):
+        if variable not in ("temperature", "salinity"):
+            raise _Ambiguous("Say which variable to profile: temperature or salinity.")
+        if scope.is_global:
+            raise _Ambiguous("Say which float, cycle or region to profile.")
+        return DataPlan(operation="depth_profile", variable=variable, scope=scope)
+
     # ---- count
+    fewest = bool(re.search(r"\b(fewest|least|smallest number|lowest number)\b", q))
+    per_float = re.search(r"which float|what float", q) and \
+        re.search(r"\b(most|fewest|least|greatest number|smallest number) (of )?(profiles|cycles)\b|"
+                  r"\bnumber of profiles\b", q)
+    if per_float:
+        if fewest and not scope.is_global:
+            raise _Ambiguous("'Fewest' is only answered for the whole dataset: inside a region or "
+                             "year, floats with no profiles there would be left out.",
+                             "unsupported_operation")
+        return DataPlan(operation="count", count_of="profiles", group_by="float",
+                        pick="fewest" if fewest else "most", scope=scope)
     if re.search(r"how many|number of|\bcount\b", q):
-        if re.search(r"which float|what float|float with the most|most profiles", q):
-            return DataPlan(operation="count", count_of="profiles", group_by="float", scope=scope)
         of = "floats" if re.search(r"\bfloats\b", q) and not re.search(r"\bprofiles\b", q) else "profiles"
+        deeper = DEEPER.search(q)
+        if deeper and not threshold:
+            return DataPlan(operation="count", count_of=of, scope=scope,
+                            threshold=Threshold(variable="pressure", op=">", value=float(deeper.group(1))))
         if threshold:
             if "surface" not in q:
                 raise _Ambiguous("Say which level the threshold applies to, e.g. 'surface temperature "
@@ -204,9 +240,6 @@ def _data_plan(q, ctx):
             return DataPlan(operation="count", count_of=of, level=Level(kind="surface"),
                             scope=scope, threshold=threshold)
         return DataPlan(operation="count", count_of=of, scope=scope)
-    if re.search(r"which float|what float", q) and re.search(r"most profiles|most cycles", q):
-        return DataPlan(operation="count", count_of="profiles", group_by="float", scope=scope)
-
     # ---- mean, min, max
     op = None
     if re.search(r"average|\bmean\b", q):
@@ -215,7 +248,7 @@ def _data_plan(q, ctx):
         op = "max"
     elif re.search(r"minim|\bmin\b|lowest|smallest|coldest|freshest|shallowest", q):
         op = "min"
-    elif variable == "pressure" and re.search(r"deepest", q):
+    elif variable == "pressure" and re.search(r"deepest|how deep", q):
         op = "max"
     if op is None:
         if variable in ("temperature", "salinity") and level.kind in ("surface", "deepest") \
@@ -246,6 +279,7 @@ class RulePlanner:
         if not q:
             return declined(question, Decline(code="ambiguous", reason="The question is empty."))
 
+        q, set_aside = data_clause(q)
         decline = check_text(q, self.ctx)
         if decline:
             return declined(question, decline)
@@ -260,9 +294,12 @@ class RulePlanner:
                                  command=command)
 
         strong = bool(STRONG.search(q))
-        if TEXT_START.match(q) and not strong:
+        # "give me the surface temperature of float X" asks for a number
+        one_float_value = re.search(r"\bfloat\s+\d", q) and re.search(
+            r"\b(temperature|salinity|pressure)\b", q)
+        if TEXT_START.match(q) and not strong and not one_float_value:
             return QueryPlan(route="text", question=question, confidence=80, text_query=question)
-        if not (strong or DATA_START.match(q)):
+        if not (strong or DATA_START.match(q) or one_float_value):
             vague = VAGUE.search(q)
             if vague:
                 return declined(question, Decline(
@@ -277,7 +314,15 @@ class RulePlanner:
             data = _data_plan(q, self.ctx)
         except _Ambiguous as error:
             return declined(question, error.decline)
-        route = "both" if EXPLAIN.search(q) else "data"
+        explain = bool(EXPLAIN.search(q))
+        ignored = leftover(q, data, explain)
+        if ignored:
+            return declined(question, Decline(
+                code="unsupported_operation",
+                reason="I cannot apply this part of the question: "
+                       + ", ".join(f"'{w}'" for w in dict.fromkeys(ignored))
+                       + ". I only give a number when every condition in the question is applied."))
+        route = "both" if explain or set_aside else "data"
         plan = QueryPlan(route=route, question=question, confidence=90, data=data,
                          text_query=question if route == "both" else None)
         decline = check_plan(plan, self.ctx)

@@ -62,7 +62,8 @@ def _count(conn, plan):
     if plan.threshold:
         t = plan.threshold
         threshold = (t.variable, t.op, t.value)
-    raw = queries.count_stat(conn, plan.count_of, scope, threshold, plan.group_by == "float")
+    raw = queries.count_stat(conn, plan.count_of, scope, threshold, plan.group_by == "float",
+                             plan.pick == "fewest")
     detail = {"float_ids": raw["float_ids"]} if "float_ids" in raw else {}
     unit = "floats" if plan.count_of == "floats" else "profiles"
     result = DataResult(status="ok", operation="count", value=raw["value"], unit=unit,
@@ -192,7 +193,9 @@ def describe_search(plan):
     """What a data plan looked for, in words: 'mean surface temperature in the Arabian Sea ...'."""
     level = plan.level
     where = {"all": "", "surface": "surface (10 dbar or shallower) ", "deepest": "deepest ",
-             "range": f"{level.low:g}-{level.high:g} dbar " if level.kind == "range" else ""}[level.kind]
+             "range": f"{level.low:g}-{level.high:g} dbar " if level.kind == "range" else "",
+             "deeper": f"deeper than {level.low:g} dbar " if level.kind == "deeper" else "",
+             "shallower": f"shallower than {level.high:g} dbar " if level.kind == "shallower" else ""}[level.kind]
     what = plan.field or (f"{where}{plan.variable}" if plan.variable else "profiles")
     if plan.operation == "count":
         what = f"{plan.count_of} counted"

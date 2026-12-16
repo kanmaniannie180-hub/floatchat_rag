@@ -243,6 +243,10 @@ def _picked(variable, scope, level, low=None, high=None):
                 + " ORDER BY l.profile_id, l.pressure DESC, l.level_idx DESC", params)
     if level == "range":
         return base + " AND l.pressure BETWEEN %s AND %s", params + [low, high]
+    if level == "deeper":
+        return base + " AND l.pressure > %s", params + [low]
+    if level == "shallower":
+        return base + " AND l.pressure < %s", params + [high]
     if level == "all":
         return base, params
     raise KeyError(level)
@@ -279,13 +283,15 @@ def field_stat(conn, stat, field, scope):
     return {"value": value, "n_profiles": row[1], "date_min": _iso(row[2]), "date_max": _iso(row[3])}
 
 
-def count_stat(conn, of, scope, threshold=None, group_by_float=False):
+def count_stat(conn, of, scope, threshold=None, group_by_float=False, fewest=False):
     """Count profiles or floats. threshold = (variable, '<' or '>', value) applies
-    to the surface value. group_by_float returns the float(s) with the most profiles."""
+    to the surface value; ("pressure", ">", value) means "has a good level deeper
+    than value". group_by_float returns the float(s) with the most (or fewest)
+    matching profiles."""
     where, params = scope.sql("p")
     if group_by_float:
         rows = _fetch(conn, f"SELECT p.float_id, count(*) FROM v_profiles p WHERE {where}"
-                            f" GROUP BY p.float_id ORDER BY 2 DESC, 1", params)
+                            f" GROUP BY p.float_id ORDER BY 2 {'ASC' if fewest else 'DESC'}, 1", params)
         if not rows:
             return {"value": 0, "n_profiles": 0, "date_min": None, "date_max": None, "float_ids": []}
         top = [r[0] for r in rows if r[1] == rows[0][1]]
@@ -293,7 +299,11 @@ def count_stat(conn, of, scope, threshold=None, group_by_float=False):
         return {"value": rows[0][1], "n_profiles": sum(r[1] for r in rows),
                 "date_min": _iso(dates[0]), "date_max": _iso(dates[1]), "float_ids": top}
     joins, extra = "", ""
-    if threshold is not None:
+    if threshold is not None and threshold[0] == "pressure":
+        extra = (" AND EXISTS (SELECT 1 FROM v_levels d WHERE d.profile_id = p.profile_id"
+                 f" AND d.pressure {COMPARATORS[threshold[1]]} %s)")
+        params = params + [threshold[2]]
+    elif threshold is not None:
         variable, op, value = threshold
         joins = " JOIN v_surface s USING (profile_id)"
         extra = f" AND s.{SURFACE_COLUMN[variable]} {COMPARATORS[op]} %s"

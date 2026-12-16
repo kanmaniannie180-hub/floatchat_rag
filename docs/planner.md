@@ -33,13 +33,28 @@ QC, data mode and the 10 dbar surface rule live only in the views.
 | Operation | Meaning |
 |---|---|
 | `mean`, `min`, `max` | Over good levels (all, a dbar range, the surface value, or the deepest value), or over a profile field (`date`, `cycle`). Min and max can return the profile ID. |
-| `count` | Profiles or floats, optionally above or below a surface threshold, or the float with the most profiles. |
+| `count` | Profiles or floats, optionally above or below a surface threshold or reaching deeper than a pressure, or the float with the most (or fewest) profiles. |
 | `compare` | Two regions (a minus b), two cycles of one float (to minus from), or surface vs deepest of one profile (surface minus deepest). |
 | `depth_profile` | Mean per depth bin, or the first level below or above a value in one profile. |
 | `anomaly` | A robust z-score for one profile (below). |
 
 Variables: pressure (dbar), temperature (°C), salinity (PSU). Pressure is only for min and max.
 A depth range is in dbar, never metres.
+
+## Every condition is applied, or the question is declined
+
+`planner/coverage.py` checks, word by word, that the data clause of a question is fully
+accounted for by the plan. A leftover word (a data mode, "since", "not", a second float, a
+latitude, a grouping by year) declines the question and is named in the reason. It is an
+allow list, so unfamiliar but harmless wording can be declined; that is the intended trade.
+
+Pressure limits that map exactly: "top / upper N dbar" (0 to N, inclusive), "between A and
+B dbar" (inclusive), "deeper than / below N dbar" (strictly greater), "shallower than N
+dbar" (strictly less). On counts only "deeper than N dbar" is supported ("has a good level
+deeper than N").
+
+A leading definition clause ("What is PSAL, and ...") is set aside; the plan's route is
+then `both`.
 
 ## Result
 

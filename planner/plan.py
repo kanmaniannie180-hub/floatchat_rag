@@ -31,7 +31,8 @@ class Strict(BaseModel):
 
 
 class Level(Strict):
-    kind: Literal["all", "surface", "deepest", "range"] = "all"
+    # range is inclusive; deeper (pressure > low) and shallower (pressure < high) are strict
+    kind: Literal["all", "surface", "deepest", "range", "deeper", "shallower"] = "all"
     low: Optional[float] = None
     high: Optional[float] = None
 
@@ -40,8 +41,14 @@ class Level(Strict):
         if self.kind == "range":
             if self.low is None or self.high is None or not 0 <= self.low < self.high <= MAX_PRESSURE:
                 raise ValueError(f"a range needs 0 <= low < high <= {MAX_PRESSURE} dbar")
+        elif self.kind == "deeper":
+            if self.low is None or self.high is not None or not 0 <= self.low < MAX_PRESSURE:
+                raise ValueError(f"deeper needs only low, 0 <= low < {MAX_PRESSURE} dbar")
+        elif self.kind == "shallower":
+            if self.high is None or self.low is not None or not 0 < self.high <= MAX_PRESSURE:
+                raise ValueError(f"shallower needs only high, 0 < high <= {MAX_PRESSURE} dbar")
         elif self.low is not None or self.high is not None:
-            raise ValueError("low and high are only for kind 'range'")
+            raise ValueError("low and high are only for pressure limits")
         return self
 
 
@@ -75,7 +82,7 @@ class Scope(Strict):
 
 
 class Threshold(Strict):
-    variable: Literal["temperature", "salinity"]
+    variable: Literal["temperature", "salinity", "pressure"]  # pressure: counts only, ">"
     op: Literal["<", ">"]
     value: float
 
@@ -109,6 +116,7 @@ class DataPlan(Strict):
     scope: Scope = Scope()
     count_of: Optional[Literal["profiles", "floats"]] = None
     group_by: Optional[Literal["float"]] = None        # count per float, return the top one
+    pick: Literal["most", "fewest"] = "most"           # which end of the per-float counts
     threshold: Optional[Threshold] = None
     compare: Optional[Compare] = None
     depth_bin: Optional[tuple[float, float]] = None    # anomaly: one of DEPTH_BINS
@@ -128,7 +136,10 @@ class DataPlan(Strict):
         elif op == "count":
             if self.count_of is None:
                 raise ValueError("count needs count_of")
-            if self.threshold and self.level.kind != "surface":
+            if self.threshold and self.threshold.variable == "pressure":
+                if self.threshold.op != ">" or self.level.kind != "all":
+                    raise ValueError("a pressure count is 'reached deeper than' only")
+            elif self.threshold and self.level.kind != "surface":
                 raise ValueError("a count threshold applies to the surface value")
             if self.group_by and (self.count_of != "profiles" or self.threshold):
                 raise ValueError("group_by counts profiles per float, without a threshold")
@@ -151,6 +162,10 @@ class DataPlan(Strict):
                 raise ValueError("anomaly needs temperature or salinity and a float_id and cycle")
             if self.depth_bin is None or tuple(self.depth_bin) not in DEPTH_BINS:
                 raise ValueError(f"depth_bin must be one of {list(DEPTH_BINS)}")
+        if self.threshold and self.threshold.variable == "pressure" and op != "count":
+            raise ValueError("a pressure threshold is only for counts")
+        if self.pick != "most" and self.group_by is None:
+            raise ValueError("pick is only for counts per float")
         return self
 
 
