@@ -21,8 +21,12 @@ def fake_pipeline():
     yield pipeline()
 
 
+def data():
+    return "data"
+
+
 def client(mode="mock", factory=fake_pipeline, check=lambda: None):
-    return TestClient(api.create_app(mode, factory, check))
+    return TestClient(api.create_app(mode, factory, check, data_fingerprint=data))
 
 
 def no_database():
@@ -41,7 +45,8 @@ class AnswerTest(unittest.TestCase):
     def test_answer_uses_the_mock_by_default(self):
         with mock.patch.dict(os.environ), mock.patch.object(llm_client, "generate") as live:
             os.environ.pop(api.MODE_VARIABLE, None)
-            response = TestClient(api.create_app(None, fake_pipeline)).post("/answer", json={"question": QUESTION})
+            app = api.create_app(None, fake_pipeline, data_fingerprint=data)
+            response = TestClient(app).post("/answer", json={"question": QUESTION})
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual((body["llm"], body["status"], body["route"]), ("mock", "answered", "data"))
@@ -53,7 +58,7 @@ class AnswerTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": SECRET}), \
              mock.patch.object(llm_client, "generate") as live:
             os.environ.pop(api.MODE_VARIABLE, None)
-            app = TestClient(api.create_app(None, fake_pipeline, lambda: None))
+            app = TestClient(api.create_app(None, fake_pipeline, lambda: None, data_fingerprint=data))
             self.assertEqual(app.post("/answer", json={"question": QUESTION}).json()["llm"], "mock")
             self.assertEqual(app.get("/health").json()["llm"], "mock")
         live.assert_not_called()

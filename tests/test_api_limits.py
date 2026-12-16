@@ -37,8 +37,12 @@ class Factory:
 
 
 def client(factory=None, clock=None, mode="mock", **config):
-    return TestClient(api.create_app(mode, factory or Factory(), lambda: None,
-                                     Config(**config), clock or Clock()))
+    return TestClient(app_for(factory, clock, mode, **config))
+
+
+def app_for(factory=None, clock=None, mode="mock", data=lambda: "data", **config):
+    return api.create_app(mode, factory or Factory(), lambda: None, Config(**config), clock or Clock(),
+                          data_fingerprint=data)
 
 
 def ask(app, question=QUESTION):
@@ -135,7 +139,7 @@ class RateLimitTest(unittest.TestCase):
         self.assertEqual(ask(app).status_code, 429)
 
     def test_each_client_has_its_own_limit(self):
-        app = api.create_app("mock", Factory(), lambda: None, Config(rate_limit=1), Clock())
+        app = app_for(rate_limit=1)
         one, two = (TestClient(app, client=(host, 1)) for host in ("10.0.0.1", "10.0.0.2"))
         self.assertEqual([ask(c).status_code for c in (one, two, one, two)], [200, 200, 429, 429])
 
@@ -148,7 +152,7 @@ class RateLimitTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Config.from_env(bad)
         with mock.patch.dict(os.environ, {"FLOATCHAT_RATE_LIMIT": "1"}):
-            app = TestClient(api.create_app("mock", Factory(), lambda: None))
+            app = TestClient(api.create_app("mock", Factory(), lambda: None, data_fingerprint=lambda: "d"))
             self.assertEqual([ask(app).status_code, ask(app).status_code], [200, 429])
 
 
@@ -179,11 +183,20 @@ class CacheTest(unittest.TestCase):
             ask(app)
             self.assertFalse(ask(app).json()["cached"])
 
+    def test_not_returned_after_the_database_changes(self):
+        factory, state = Factory(), ["before"]
+        app = TestClient(app_for(factory, data=lambda: state[0]))
+        ask(app)
+        self.assertTrue(ask(app).json()["cached"])
+        state[0] = "after"
+        self.assertFalse(ask(app).json()["cached"])
+        self.assertEqual(factory.calls, 2)
+
     def test_the_key_covers_mode_and_code_version(self):
-        keys = {cache_key("q", "c", "mock", "v1"), cache_key("q", "c", "live", "v1"),
-                cache_key("q", "c", "mock", "v2"), cache_key("q", "d", "mock", "v1"),
-                cache_key("r", "c", "mock", "v1")}
-        self.assertEqual(len(keys), 5)
+        keys = {cache_key("q", "c", "mock", "v1", "a"), cache_key("q", "c", "live", "v1", "a"),
+                cache_key("q", "c", "mock", "v2", "a"), cache_key("q", "d", "mock", "v1", "a"),
+                cache_key("r", "c", "mock", "v1", "a"), cache_key("q", "c", "mock", "v1", "b")}
+        self.assertEqual(len(keys), 6)
 
     def test_declines_and_errors_are_never_cached(self):
         declines = Factory(run_data=lambda text: declined_outcome(text=text))

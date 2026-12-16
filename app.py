@@ -13,6 +13,7 @@ from core.region_classifier import add_region_column
 # COMPONENTS
 # -----------------------------
 from components.sidebar import render_sidebar
+from components.answer_panel import render_llm_mode
 
 # -----------------------------
 # PAGES
@@ -81,6 +82,7 @@ page = st.sidebar.radio(
         "Analytics"
     ]
 )
+render_llm_mode()
 
 
 # -----------------------------

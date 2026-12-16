@@ -20,8 +20,8 @@ uvicorn's access log is switched off because it records query strings.
 
 POST /answer is limited per client address and answered/partial results are cached in
 memory; settings and defaults are in api/limits.py. The cache key covers the question,
-corpus hash, LLM mode and commit, not the database contents: after re-ingesting data,
-restart the server or wait for entries to expire.
+corpus hash, LLM mode, commit and a fingerprint of the database (api/fingerprint.py), so
+a cached answer is not returned after the data changes.
 """
 import hashlib
 import json
@@ -47,6 +47,7 @@ from answering.generate import generate
 from api.limits import AnswerCache, Config, RateLimiter, cache_key
 from answering.mock_llm import MockLlm
 from answering.pipeline import Pipeline
+from api.fingerprint import fingerprint
 from config import GEMINI_MODEL
 from db.connection import connect, load_env
 
@@ -95,6 +96,17 @@ def check_database():
         conn.cursor().execute("SELECT 1 FROM profiles LIMIT 1")
     except Exception as error:
         log.warning("database check failed: %s", type(error).__name__)
+        raise ApiError(503, "database_unavailable", "The database is up but cannot be queried.") from None
+    finally:
+        conn.close()
+
+
+def database_fingerprint():
+    conn = open_database()
+    try:
+        return fingerprint(conn)
+    except Exception as error:
+        log.warning("database fingerprint failed: %s", type(error).__name__)
         raise ApiError(503, "database_unavailable", "The database is up but cannot be queried.") from None
     finally:
         conn.close()
@@ -181,7 +193,7 @@ async def lifespan(app):
 
 
 def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=check_database,
-               config=None, clock=time.monotonic):
+               config=None, clock=time.monotonic, data_fingerprint=database_fingerprint):
     """llm_mode: "mock" or "live"; by default FLOATCHAT_LLM, else "mock".
     clock drives the rate limit and cache expiry."""
     mode = (llm_mode or os.environ.get(MODE_VARIABLE) or "mock").strip().lower()
@@ -264,7 +276,8 @@ def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=che
                            "Live answers were asked for but GEMINI_API_KEY is not set.")
         try:
             corpus = corpus_hash()
-            key = cache_key(body.question, corpus, mode, started_at) if corpus else None
+            key = (cache_key(body.question, corpus, mode, started_at, data_fingerprint())
+                   if corpus and config.cache_ttl else None)
             stored = cache.get(key) if key else None
             if stored is not None:
                 request.state.question["cached"] = True

@@ -68,8 +68,8 @@ def normalise(question):
     return " ".join(unicodedata.normalize("NFC", question).split()).casefold()
 
 
-def cache_key(question, corpus_hash, mode, version):
-    text = json.dumps([normalise(question), corpus_hash, mode, version])
+def cache_key(question, corpus_hash, mode, version, data):
+    text = json.dumps([normalise(question), corpus_hash, mode, version, data])
     return hashlib.sha256(text.encode("utf8")).hexdigest()
 
 

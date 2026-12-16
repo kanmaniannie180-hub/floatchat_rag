@@ -324,6 +324,9 @@ Install dependencies:
 pip install -r requirements.txt
 ```
 
+The assistant page talks only to the HTTP API (below), so start that first. Set `FLOATCHAT_API_URL` if it
+is not at `http://127.0.0.1:8000`.
+
 Launch:
 
 ```bash
@@ -345,7 +348,9 @@ authentication, so do not expose it beyond the local machine.
 
 `POST /answer` allows 10 requests per 60 s per client (`FLOATCHAT_RATE_LIMIT`, `FLOATCHAT_RATE_WINDOW`).
 Answered and partial results are cached in memory for 3600 s, up to 256 entries (`FLOATCHAT_CACHE_TTL`,
-0 switches it off; `FLOATCHAT_CACHE_SIZE`). Restart the server after re-ingesting data. Request logs hold
+0 switches it off; `FLOATCHAT_CACHE_SIZE`). The cache key includes a fingerprint of the database (row counts,
+ingest time, row versions, view definitions), so a cached answer is not returned after the data changes;
+this replaces the earlier need to restart after re-ingesting. Request logs hold
 the question's length and a hash, never its text.
 
 ---
