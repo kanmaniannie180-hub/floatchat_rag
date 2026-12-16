@@ -1,11 +1,16 @@
-"""python -m answering [--llm-planner] "your question"   (needs the database and the built index)
+"""python -m answering [--live] [--llm-planner] "your question"   (needs the database and the index)
 
---llm-planner: ask the LLM to plan questions the rules decline. Off by default.
+By default a MOCK stands in for the language model: nothing is sent anywhere.
+--live         call Gemini. Needs GEMINI_API_KEY (environment or .env). Billed.
+--llm-planner  ask the model (mock or live) to plan questions the rules decline.
 """
 import sys
 
 from answering.generate import generate
+from answering.mock_llm import BANNER, MockLlm
 from answering.pipeline import Pipeline
+
+NO_KEY = "--live needs GEMINI_API_KEY, which is not set. Nothing was run."
 
 
 def show(bundle, answer=None):
@@ -27,20 +32,30 @@ def show(bundle, answer=None):
 
 
 def main(argv):
-    llm = None
-    if "--llm-planner" in argv:
-        from planner.llm import LlmPlanner
-        from rag import llm_client
-        llm, argv = LlmPlanner(llm_client), [a for a in argv if a != "--llm-planner"]
+    flags = {a for a in argv if a in ("--live", "--llm-planner")}
+    argv = [a for a in argv if a not in flags]
     if not argv:
         print(__doc__)
         return 2
     sys.stdout.reconfigure(errors="replace")
-    from db.connection import connect
+    from db.connection import connect, load_env
+    if "--live" in flags:
+        from rag import llm_client as client
+        load_env()
+        if not client.is_configured():
+            print(NO_KEY)
+            return 2
+    else:
+        client = MockLlm()
+        print(BANNER)
+    planner = None
+    if "--llm-planner" in flags:
+        from planner.llm import LlmPlanner
+        planner = LlmPlanner(client)
     conn = connect()
     try:
-        bundle = Pipeline.from_db(conn, llm).gather(" ".join(argv))
-        show(bundle, None if bundle.route == "command" else generate(bundle))
+        bundle = Pipeline.from_db(conn, planner).gather(" ".join(argv))
+        show(bundle, None if bundle.route == "command" else generate(bundle, client))
     finally:
         conn.close()
     return 0

@@ -6,9 +6,19 @@
 - `planner/llm.py`, `planner/guard.py`: optional LLM planner, off by default.
 - `eval/run_phase4.py`: stage 2 harness, mock by default.
 
-## Stage 2: live runs (not started)
+## Stage 2: live run on the fresh questions (done, provisional)
 
-Revoke the exposed key first (KI-01).
+`eval/results/live_stage2_report.md`, driver `eval/run_live_stage2.py`. The held-out set
+has not been run live. The exposed key in git history still needs revoking (KI-01).
+
+## Stage 2b: fixes from the live run (no live calls)
+
+- A mixed question is generated as two parts, each with only its own evidence. Mock-tested only.
+- `python -m answering` uses a mock unless `--live` is given.
+- Corrected a false statement about the network test (see "Corrections" in `eval/README.md`).
+
+Not fixed: a passed answer can still be wrong (r02); the plan guard rejected a correct plan
+(f04, "recorded by float").
 
 ## Open limits (not fixed)
 

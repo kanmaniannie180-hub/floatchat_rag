@@ -57,15 +57,15 @@ class GenerateTest(unittest.TestCase):
         self.assertEqual(generate(bundle, llm).message, NO_EVIDENCE)
         llm.generate.assert_not_called()
 
-    def test_prompt_holds_the_question_chunks_and_sql_only(self):
-        llm = mock_llm(reply(("348 profiles.", ["SQL"])))
-        bundle = pipeline().gather("What does QC flag 4 mean, and how many profiles are in the dataset?")
+    def test_prompt_holds_the_question_and_chunks_only(self):
+        llm = mock_llm(reply(("Flag 4 means bad data.", [UM])))
+        bundle = pipeline().gather("What does QC flag 4 mean?")
         answer = generate(bundle, llm)
-        self.assertEqual((answer.status, answer.message), ("answered", "348 profiles. [SQL]"))
+        self.assertEqual((answer.status, llm.generate.call_count), ("answered", 1))
         prompt = llm.generate.call_args.args[0]
-        for part in (bundle.question, TEXTS[UM], TEXTS[QC], sql_block(bundle)):
+        for part in (bundle.question, TEXTS[UM], TEXTS[QC]):
             self.assertIn(part, prompt)
-        self.assertNotIn(TEXTS["profile:1900121_1"], prompt)
+        self.assertNotIn("[SQL]", prompt)
 
     def test_bad_answers_are_withheld(self):
         bundle = pipeline().gather("What does QC flag 4 mean?")
@@ -94,6 +94,58 @@ class GenerateTest(unittest.TestCase):
         self.assertEqual(answer.status, "unconfigured")
         self.assertIn("GEMINI_API_KEY", output)
         self.assertIn(UM, output)
+
+
+MIXED = "What does QC flag 4 mean, and how many profiles are in the dataset?"
+CONCEPT_REPLY = reply(("Flag 4 means bad data.", [UM]))
+DATA_REPLY = reply(("There are 348 profiles.", ["SQL"]))
+
+
+def two_replies(concept, data):
+    llm = mock_llm()
+    llm.generate.side_effect = [concept, data]
+    return llm
+
+
+class MixedTest(unittest.TestCase):
+    def test_each_part_gets_only_its_own_evidence(self):
+        llm = two_replies(CONCEPT_REPLY, DATA_REPLY)
+        bundle = pipeline().gather(MIXED)
+        answer = generate(bundle, llm)
+        concept, data = [c.args[0] for c in llm.generate.call_args_list]
+        self.assertIn(bundle.concept_query, concept)
+        self.assertIn(TEXTS[UM], concept)
+        self.assertNotIn("[SQL]", concept)
+        self.assertNotIn(bundle.data_query, concept)
+        self.assertIn(bundle.data_query, data)
+        self.assertIn(sql_block(bundle), data)
+        for text in TEXTS.values():
+            self.assertNotIn(text, data)
+        self.assertNotIn(bundle.concept_query, data)
+        self.assertEqual(answer.status, "answered")
+        self.assertEqual(answer.message, f"Concept part: Flag 4 means bad data. [{UM}]\n"
+                                         "Data part: There are 348 profiles. [SQL]")
+
+    def test_a_declined_data_part_leaves_the_concept_answer(self):
+        llm = mock_llm(CONCEPT_REPLY)
+        bundle = pipeline(lambda t: declined_outcome("cannot apply 'mode'")).gather(MIXED)
+        answer = generate(bundle, llm)
+        self.assertEqual((answer.status, llm.generate.call_count), ("partial", 1))
+        self.assertIn("Flag 4 means bad data.", answer.message)
+        self.assertIn("cannot apply 'mode'", answer.parts["data"].message)
+
+    def test_a_missing_concept_part_leaves_the_data_answer(self):
+        llm = mock_llm(DATA_REPLY)
+        answer = generate(pipeline(score=-9.0).gather(MIXED), llm)
+        self.assertEqual((answer.status, llm.generate.call_count), ("partial", 1))
+        self.assertEqual(answer.parts["concept"].status, "declined")
+
+    def test_one_part_cannot_borrow_the_other_parts_evidence(self):
+        for concept, data, bad in ((reply(("348 profiles.", ["SQL"])), DATA_REPLY, "concept"),
+                                   (CONCEPT_REPLY, reply(("Flag 4.", [UM])), "data")):
+            answer = generate(pipeline().gather(MIXED), two_replies(concept, data))
+            self.assertEqual((answer.status, answer.parts[bad].status), ("partial", "rejected"))
+            self.assertTrue(all(p.startswith(bad) for p in answer.problems))
 
 
 if __name__ == "__main__":

@@ -324,7 +324,9 @@ all four retrievers on them and compare precision@5 with the v1 baseline.
     python -m eval.run_router run     # router and evidence: router_report.md
     python -m eval.record_v1_150      # v1's retrieval and prompts, no LLM call
     python -m eval.run_phase4         # MOCK LLM: phase4_report_mock.md (not a measurement)
-    python -m eval.run_phase4 --live  # stage 2; needs GEMINI_API_KEY; billed calls
+    python -m eval.run_phase4 --live  # all sets, held-out included; needs GEMINI_API_KEY
+    python -m eval.run_live_stage2 dry <dir>   # the fresh-only driver; see its header
+    python -m answering "..."         # mock model; add --live for real calls
 
 `router_fresh.jsonl`: 12 concept and 12 mixed questions, written by a separate subagent
 and committed before the router existed. `frozen_hashes.json` records the frozen files;
@@ -337,8 +339,22 @@ before any live run.
   parts were declined. The 2 counted as correct have no answer in the data.
 - **The fresh router set is "mostly clean".** Before the router was written, the subagent's
   topic summary named r13 and r20 to r23 (not the question text).
-- **The network test cannot see database library connections.** libpq opens its sockets
-  outside Python.
+- **The network test has blind spots.** It sees Python sockets, including pg8000 database
+  connections, and allows loopback. It does not see sockets opened by native code or by
+  subprocesses.
+- **The stage 2b mixed-question fix has only been tested with mocks.** The fresh mixed
+  questions r13 to r24 were used for it, so they are no longer a clean test. A new set is
+  to be proposed for approval before any further live run.
 - **The stage 1d commit message differs from the requested one.** It reads "Phase 4 stage
   1d: stage 2 harness (mock by default), v1 prompts, frozen hashes"; the request was
   "Phase 4 stage 1d: harness with mocked LLM".
+
+## Corrections
+
+- **2026-12-16: the network test and database connections.** Old wording in this file: "**The
+  network test cannot see database library connections.** libpq opens its sockets outside
+  Python." Old wording in `tests/__init__.py`: "Libraries that open sockets outside Python
+  (libpq) are not seen by this guard." Both were wrong: the project connects with `pg8000`,
+  which is pure Python, so the guard does see its connections (and allows them on loopback).
+  `tests/test_zz_no_network.py` now checks this.
+

@@ -20,3 +20,13 @@ class NoNetworkTest(unittest.TestCase):
                 from google import genai  # noqa: F401
         finally:
             tests.ATTEMPTS[:] = before
+
+    def test_3_the_guard_sees_pg8000(self):
+        import pg8000.dbapi
+        before = list(tests.ATTEMPTS)
+        try:
+            with self.assertRaises(Exception):
+                pg8000.dbapi.connect(user="u", password="p", database="d", host="192.0.2.1", port=5432)
+            self.assertEqual(len(tests.ATTEMPTS), len(before) + 1)
+        finally:
+            tests.ATTEMPTS[:] = before

@@ -27,6 +27,7 @@ class Evidence:
     text: str
     score: float
     kind: str                    # "manual" or "profile"
+    part: str = "concept"        # which side of the question retrieved it
 
 
 @dataclass
@@ -36,6 +37,9 @@ class Bundle:
     outcome: Optional[Outcome] = None
     chunks: list = field(default_factory=list)
     declines: list = field(default_factory=list)      # reasons, one per refused part
+    data_query: Optional[str] = None                  # the clause(s) sent to the planner
+    concept_query: Optional[str] = None               # the clause(s) sent to retrieval
+    data_declines: list = field(default_factory=list)  # the reasons that are about the data part
 
     @property
     def has_data(self):
@@ -61,13 +65,14 @@ class Pipeline:
         ctx = PlannerContext.from_db(conn)
         return cls(lambda text: answer(conn, text, ctx, llm), *load())
 
-    def _evidence(self, hits):
+    def _evidence(self, hits, part):
         return [Evidence(h.chunk_id, self.texts[h.chunk_id], float(h.score),
-                         "profile" if h.chunk_id.startswith("profile:") else "manual") for h in hits]
+                         "profile" if h.chunk_id.startswith("profile:") else "manual", part) for h in hits]
 
     def gather(self, question):
         routed = route(question)
-        bundle = Bundle(question, routed.kind)
+        bundle = Bundle(question, routed.kind, data_query=routed.data_query,
+                        concept_query=routed.concept_query)
         if routed.data_query:
             outcome = bundle.outcome = self.run_data(routed.data_query)
             plan, result = outcome.plan, outcome.result
@@ -75,15 +80,17 @@ class Pipeline:
                 bundle.declines.append(plan.decline.reason)
             elif plan.route == "text":
                 bundle.route = "search" if routed.kind == "data" else routed.kind
-                bundle.chunks += self._evidence(self.profile_retriever.retrieve(routed.data_query, TOP_K))
+                bundle.chunks += self._evidence(
+                    self.profile_retriever.retrieve(routed.data_query, TOP_K), "data")
             elif plan.command:
                 bundle.route = "command" if routed.kind == "data" else routed.kind
             elif result is not None and result.status != "ok":
                 bundle.declines.append(result.message or "The data has no value for this.")
+        bundle.data_declines = list(bundle.declines)
         if routed.concept_query:
             hits = self.retriever.retrieve(routed.concept_query, TOP_K)
             if hits and (self.threshold is None or hits[0].score >= self.threshold):
-                bundle.chunks += self._evidence(hits)
+                bundle.chunks += self._evidence(hits, "concept")
             else:
                 bundle.declines.append("Nothing in the Argo manuals answers this well enough.")
         if bundle.route != "command" and not bundle.has_evidence:

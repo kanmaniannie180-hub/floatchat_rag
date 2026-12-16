@@ -111,7 +111,7 @@ def reference_found(want, text):
 
 
 def score(q, arm, status, text, evidence, cited):
-    answered = status == "answered"
+    answered = status in ("answered", "partial")       # partial: one part of a mixed question
     ref = q["data"]
     supplied = [n for block in evidence for n in checks.numbers(block)]
     return {"status": status, "text": text,
@@ -128,7 +128,7 @@ def run_answer_arms(pipeline, v1, llm, label):
     for q in run_router.sets():
         bundle = pipeline.gather(q["question"])
         new = generate(bundle, llm) if bundle.route != "command" else Answer("declined", "app command")
-        text = " ".join(t for t, _ in new.sentences) if new.status == "answered" else new.message
+        text = " ".join(t for t, _ in new.sentences) if new.sentences else new.message
         evidence = [c.text for c in bundle.chunks] + [sql_block(bundle) or ""]
         cited = [c for _, cites in new.sentences for c in cites]
         arms = {"new": dict(score(q, "new", new.status, text, evidence, cited), problems=new.problems)}
@@ -163,7 +163,7 @@ def report(planner_records, answer_records, label):
             "'Value found' means the reference number appears somewhere in the answer, which favours long "
             "answers; it does not show the answer is right. v1 cites no chunks and has no decline status. "
             "Meaning is judged by hand from the grading sheet.", "",
-            "| set | arm | n | answered | declined | rejected by checks | value found / answered with a "
+            "| set | arm | n | answered or partial | declined | rejected by checks | value found / answered with a "
             "reference | answers with unsupported numbers | unanswerable declined | cited a labelled chunk |",
             "|---|---|---|---|---|---|---|---|---|---|"]
     for s in ("development", "held-out", "fresh"):
@@ -175,7 +175,7 @@ def report(planner_records, answer_records, label):
             cited = [r["cited_labelled_chunk"] for r in sub if r["cited_labelled_chunk"] is not None]
             none = [r for r in sub if r["category"] == "unanswerable"]
             out.append(
-                f"| {s} | {arm} | {len(sub)} | {sum(r['status'] == 'answered' for r in sub)} "
+                f"| {s} | {arm} | {len(sub)} | {sum(r['status'] in ('answered', 'partial') for r in sub)} "
                 f"| {sum(r['status'] == 'declined' for r in sub)} "
                 f"| {sum(r['status'] == 'rejected' for r in sub)} | {sum(found)} / {len(found)} "
                 f"| {sum(bool(r['unsupported_numbers']) for r in sub)} "

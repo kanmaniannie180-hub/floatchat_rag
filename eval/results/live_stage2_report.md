@@ -2,6 +2,10 @@
 
 Fresh questions only. Provisional.
 
+**The results on the 12 fresh mixed questions (r13 to r24) are superseded by stage 2b fix, used for fixing.** They are kept as
+the record of the run. Those 12 questions are no longer a clean test of the mixed pipeline.
+The planner and concept (r01 to r12) results are not affected.
+
 ## Planner (20 fresh questions)
 
 | verdict | rules only | rules+LLM |
@@ -59,6 +63,8 @@ checks both regional means, not the order of the subtraction.
 
 ## Router: clean (r17, r23, r24 not fixed)
 
+Mixed row: superseded by stage 2b fix, used for fixing.
+
 Identical to the stage 1a record.
 
 | set | routed as expected | labelled chunk in top 5 / other chunks / none | data: correct / silent wrong / declined |
@@ -70,6 +76,8 @@ The 2 "correct" data parts (r20, r23) have no answer in the data. The router's a
 topics of r13 and r20 to r23, not their text, before writing it.
 
 ## Answers (rules planner only; no v1 arm in this run)
+
+Mixed column: superseded by stage 2b fix, used for fixing.
 
 | outcome | concept (12) | mixed (12) |
 |---|---|---|

@@ -1,7 +1,8 @@
 """Guard for the whole suite: no network and no Gemini. Every attempt is refused AND
 recorded, so an attempt that the code under test swallows still fails
 tests/test_zz_no_network.py, which runs last. Loopback is allowed (local database).
-Libraries that open sockets outside Python (libpq) are not seen by this guard."""
+Database connections through pg8000 (pure Python) are seen. Sockets opened by native
+code or by subprocesses are not."""
 import importlib.abc
 import socket
 import sys
