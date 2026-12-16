@@ -318,3 +318,15 @@ run once. Nothing was fixed afterwards.
 The 15 legacy retrieval questions ("Find profiles with low salinity in the Bay of
 Bengal.") are kept as their own set with their references unchanged. Stage 5 will run
 all four retrievers on them and compare precision@5 with the v1 baseline.
+
+## Phase 4 stage 1 (no live LLM)
+
+    python -m eval.run_router run     # router and evidence: router_report.md
+    python -m eval.record_v1_150      # v1's retrieval and prompts, no LLM call
+    python -m eval.run_phase4         # MOCK LLM: phase4_report_mock.md (not a measurement)
+    python -m eval.run_phase4 --live  # stage 2; needs GEMINI_API_KEY; billed calls
+
+`router_fresh.jsonl`: 12 concept and 12 mixed questions, written by a separate subagent
+and committed before the router existed. `frozen_hashes.json` records the frozen files;
+`tests/test_run_phase4.py` fails if one changes. Revoke the key in the git history (KI-01)
+before any live run.
