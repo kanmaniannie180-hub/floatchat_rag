@@ -427,9 +427,9 @@ there. Its secret scan allows one revoked key in the history (KI-01), by its has
 
 What the evaluations in `eval/README.md` support is narrow. They do not show that answers are correct.
 
-- **Mixed questions get almost no data answers.** In the last live run (12 mixed questions, provisional,
-  not yet graded), all 9 answerable data parts were declined before any query ran; only manual parts were
-  answered. On the 20 fresh planner questions, 4 were correct, 1 was a wrong number with no warning,
+- **Mixed questions get almost no data answers.** On the 12 v2 mixed questions (live run, graded by hand)
+  none was fully correct, 5 were partly correct, 4 were wrongly declined, and 3 were declined as designed,
+  2 of them for the wrong reason (`deploy/README.md`). On the 20 fresh planner questions, 4 were correct, 1 was a wrong number with no warning,
   7 were wrongly declined and 8 declined by design.
 - **The answer checks have a blind spot.** They check that every sentence has a citation and every number
   is in a cited source. They cannot tell that a right number is attached to the wrong claim, or that a
