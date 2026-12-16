@@ -202,6 +202,74 @@ Limits:
   review is done. These were picked by hand, not at random, so they do not give an
   error rate for the rest.
 
+## Stage 5: retrieval and planner results
+
+    python -m eval.run_retrieval              # run, save and score (about 2 minutes)
+    python -m eval.run_retrieval --check      # run again, compare rankings with the saved ones
+    python -m eval.run_retrieval --rescore    # score the saved rankings, no retriever
+    python -m eval.run_planner                # needs: docker compose up -d --wait
+
+**No label or question is changed after seeing results.** The labels as they stood before
+the first run are saved in `results/labels_snapshot.json`, and a test fails if
+`labels_draft.py` or the questions change. A later label correction goes in
+`label_corrections.jsonl` (date, question id, chunks added and removed, reason); the report
+then shows the metrics before and after. Nothing was tuned, on either split.
+
+**All retrieval numbers are provisional: labels are AI-checked, human-reviewed on 10
+questions.** That wording is the project owner's. The spot-check outcome has not been
+recorded in the repository, so the label flags still say `human_reviewed: false`.
+
+Full tables with intervals: `results/retrieval_report.md`. Held-out set, 50 questions,
+95% intervals in brackets; best possible P@5 is below 1 (see the report).
+
+| retriever | P@5 | R@30 | MRR | nDCG@10 | median / p95 ms |
+|---|---|---|---|---|---|
+| dense | 0.232 [0.165, 0.306] | 0.595 [0.487, 0.703] | 0.476 [0.366, 0.589] | 0.397 [0.296, 0.505] | 5 / 8 |
+| bm25 | 0.188 [0.131, 0.253] | 0.526 [0.415, 0.636] | 0.404 [0.293, 0.524] | 0.343 [0.251, 0.441] | 3 / 8 |
+| hybrid | 0.240 [0.173, 0.315] | 0.630 [0.530, 0.729] | 0.530 [0.412, 0.650] | 0.445 [0.345, 0.549] | 7 / 12 |
+| reranker, 5 results | 0.288 [0.221, 0.359] | returns ≤8 | 0.651 [0.528, 0.768] | 0.474 [0.373, 0.580] | 872 / 1005 |
+
+The reranker row's MRR and nDCG@10 are over 5 results only. What the paired intervals
+support:
+
+- **The reranker is the best of the four** at putting a relevant chunk near the top
+  (held-out MRR@5 +0.14 over hybrid, +0.19 over dense). It costs about 120 times the
+  latency of hybrid. Its gain in Recall@5 over hybrid or dense is not established on the
+  held-out set.
+- **Hybrid did worse than expected: it is not measurably better than dense alone**, on
+  either split. It does beat BM25.
+- **BM25 is the weakest.** It is clearly behind dense on the development set, but not on
+  the held-out set.
+- **Recall is modest:** even at 30 results, hybrid finds about 63% of the labelled chunks
+  on the held-out set.
+- **Mixed questions score lower than concept questions.** The retriever gets the whole
+  question, including the part that is about data.
+
+Profile retrieval (15 questions, precision@5): v1 baseline 0.493, dense 0.333, BM25 0.293,
+hybrid 0.387, reranker 0.400. **All four new retrievers score below v1.** With 15 questions
+none of the differences is established. The reference sets are the same for both (computed
+from the raw files), but the conditions differ:
+
+- v1 filters by region using metadata; the new retrievers have no filters.
+- v1 searches text built from the app's data, which departs from the reference rules
+  (KI-04 to KI-06). The new summaries follow those rules.
+- v1's total includes a zero for q39, where the app crashes. Its figure is one sample of
+  a result that varies between runs (KI-09).
+- Relevant means "meets the data criterion", often hundreds of profiles; this is not the
+  chunk labelling used for the other questions.
+
+Numbers, dates and thresholds ("above 30 °C", "since 2020", "south of 30°S") are what
+text retrieval handles badly; several of those questions score 0.
+
+Planner (no LLM, `planner_misses.md`): numeric 51 of 60 correct (25 of 25 legacy, which it
+was built against; 26 of 35 new), mixed data part 13 of 25, unanswerable 15 of 15. It gave
+a wrong number with no warning 9 times. It has no document route, so none of the 50 concept
+questions can be answered: 47 are declined and 3 go to profile search.
+
+Limits: the labels were made without pooling retriever output, so a retriever may find a
+relevant chunk that nobody labelled and be marked wrong. `c01` (held out) and `c04` were
+exposed to retriever results in stage 2. Latency is from one machine, CPU only.
+
 ## profile_retrieval
 
 The 15 legacy retrieval questions ("Find profiles with low salinity in the Bay of
