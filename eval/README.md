@@ -358,3 +358,37 @@ before any live run.
   which is pure Python, so the guard does see its connections (and allows them on loopback).
   `tests/test_zz_no_network.py` now checks this.
 
+
+# Phase 4 stage 2c: v2 mixed set (`router_fresh_mixed_2c_v2.jsonl`)
+
+12 mixed questions, 9 answerable and 3 unanswerable by design. It replaces
+`router_fresh_mixed_2c.jsonl` (see `router_fresh_mixed_2c.superseded.md`). No live run
+has been made on it. Grading sheet: `grading_2c_v2.md`. References:
+`python eval/reference_2c_v2.py`.
+
+## Post-hoc changes
+
+- **2026-12-16, `n2c09`:** the `answerable` flag was changed from true to false by script,
+  after the writer's output and before any run. Reason: the data clause selects 2004
+  profiles of float 2900235, and that float has profiles only in 2002 and 2003. The
+  writer's text is unchanged.
+
+## Grading rules, fixed before any run
+
+- **2026-12-16, `n2c05` rounding:** accept 0.003 or 0.0025, and no other value. The raw
+  value is 0.0025024, on the rounding boundary.
+- **QC rules not stated in the questions:** the `n2c06` reference uses only dates with
+  `JULD_QC` 1 or 2, and the `n2c12` reference only positions with `POSITION_QC` 1 or 2.
+  The grader checks the reason for an answer's value against this rule.
+
+## Blinding caveat
+
+The main session, which also works on the system under test, read the v2 question text
+once when writing the reference script. The set is therefore not fully blind. The grader
+works from the blinded sheet (`grading_2c_v2.md`) only.
+
+## Running the full test suite
+
+Start the database first (`docker compose up -d --wait`). Without it the database test
+classes are skipped, and their tests drop out of the "Ran" count (143 run and 5 skips
+instead of 168 run).
