@@ -28,17 +28,17 @@ def count(**kw):
 
 class GuardTest(unittest.TestCase):
     def rejected(self, question, plan):
-        return guard(question, plan) is not None
+        return guard(question, plan, CTX) is not None
 
     def test_faithful_plans_pass(self):
         mean = DataPlan(operation="mean", variable="salinity", level=Level(kind="range", low=0, high=100),
                         scope=Scope(float_id="1900121", cycle=5))
-        self.assertIsNone(guard("salinity over the top 100 dbar, float 1900121, 5th cycle", mean))
-        self.assertIsNone(guard("Profiles in the Arabian Sea (5-25°N, 60-75°E) in March 2004",
-                                count(region="arabian_sea", year=2004, month=3)))
+        self.assertIsNone(guard("average salinity over the top 100 dbar, float 1900121, 5th cycle", mean, CTX))
+        self.assertIsNone(guard("How many profiles in the Arabian Sea (5-25°N, 60-75°E) in March 2004",
+                                count(region="arabian_sea", year=2004, month=3), CTX))
         compare = DataPlan(operation="compare", variable="temperature",
                            compare=Compare(kind="regions", regions=["arabian_sea", "bay_of_bengal"]))
-        self.assertIsNone(guard("Arabian Sea vs Bay of Bengal temperature", compare))
+        self.assertIsNone(guard("Arabian Sea vs Bay of Bengal temperature", compare, CTX))
 
     def test_dropped_or_invented_conditions_are_rejected(self):
         cases = [
@@ -65,8 +65,36 @@ class GuardTest(unittest.TestCase):
             self.assertTrue(self.rejected(question, plan), question)
 
 
+class OperationAndVariableTest(unittest.TestCase):
+    QUESTION = "What is the average temperature for float 1900121?"
+
+    def plan(self, operation="mean", variable="temperature"):
+        return DataPlan(operation=operation, variable=variable, scope=Scope(float_id="1900121"))
+
+    def test_a_correct_plan_passes(self):
+        self.assertIsNone(guard(self.QUESTION, self.plan(), CTX))
+
+    def test_max_for_a_mean_question_is_rejected(self):
+        self.assertIn("operation differs", guard(self.QUESTION, self.plan(operation="max"), CTX))
+
+    def test_the_wrong_variable_is_rejected(self):
+        self.assertIn("variable differs", guard(self.QUESTION, self.plan(variable="salinity"), CTX))
+
+    def test_an_undetectable_operation_is_rejected(self):
+        self.assertIn("cannot tell", guard("Temperature stuff for float 1900121", self.plan(), CTX))
+
+    def test_the_llm_planner_applies_the_check(self):
+        reply = {"data": self.plan(operation="max").model_dump(mode="json")}
+        llm = LlmPlanner(client(json.dumps(reply)))
+        # "ever" makes the rules decline, so the model is asked
+        question = "What is the average temperature ever for float 1900121?"
+        self.assertEqual(plan_question(question, CTX, llm).route, "decline")
+        self.assertIn("operation differs", llm.status)
+
+
 class LlmPlannerTest(unittest.TestCase):
-    QUESTION = "Tally up the floats for me"
+    # the rules understand this but decline it because of the word "ever"
+    QUESTION = "How many floats are in the dataset ever"
     GOOD = json.dumps({"data": {"operation": "count", "count_of": "floats"}})
 
     def test_off_by_default(self):

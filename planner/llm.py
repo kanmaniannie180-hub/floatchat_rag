@@ -58,7 +58,7 @@ class LlmPlanner:
         except Exception as error:       # a bad or failing model never takes the planner down
             self.status = f"rejected: {type(error).__name__}"
             return None
-        reason = guard(question, data)
+        reason = guard(question, data, ctx)
         if reason:
             self.status = f"rejected by guard: {reason}"
             return None

@@ -124,9 +124,11 @@ Off by default (`python -m answering --llm-planner "..."`). The rules always run
 `unsupported_operation`, so it cannot change an answer the rules give. It may return a
 data plan only; the plan passes the same types, data checks and SQL as a rule plan, plus
 `planner/guard.py`, which rejects a plan that drops or invents a number, year, month,
-region or float, or a question with a condition a plan cannot express. **The guard does
-not check that the operation or variable is the one asked for**, so an LLM plan can still
-give a wrong number. Tests use a mock; nothing in `planner/` imports LLM code.
+region or float, or a question with a condition a plan cannot express. It also rejects a
+plan whose operation or variable differs from what the rules would use, and any plan where
+the rules cannot tell the operation. **It does not check the level, what is counted
+(profiles or floats), most or fewest, or the order of a comparison**, so an LLM plan can
+still give a wrong number. Tests use a mock; nothing in `planner/` imports LLM code.
 
 ## Known limits
 

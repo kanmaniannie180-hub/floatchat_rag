@@ -4,14 +4,19 @@ The rule planner accounts for every word of a question (planner/coverage.py). Th
 check cannot be applied to an LLM plan without declining everything the rules
 declined, so this is a narrower one: rejects a plan that drops (or invents) a
 number, year, month, region or float, or a question with a condition the plan
-types cannot express.
+types cannot express. It also rejects a plan whose operation or variable differs
+from what the rules would use, using the rules' own detection. If the rules cannot
+tell which operation is meant, the plan is rejected.
 
-It does NOT check that the operation or the variable is the one asked for.
+It does NOT check the level, what is counted (profiles or floats), most or fewest,
+or the order of a comparison.
 """
 import re
 
+from core.utils import normalize_text
 from db.regions import region_for_text
-from planner.coverage import MONTHS, _strip_box
+from planner.coverage import MONTHS, _strip_box, data_clause
+from planner.rules import _data_plan
 
 INEXPRESSIBLE = (
     ("a data mode", r"delayed[- ]?mode|real[- ]?time|data[_ ]mode|\badjusted\b|\bmode [rad]\b"),
@@ -34,7 +39,25 @@ def _months(q):
     return found
 
 
-def guard(question, data):
+def _same_request(question, data, ctx):
+    """Compare with the plan the rules would build (their wording check left aside)."""
+    q, _ = data_clause(normalize_text(question).rstrip("?.! "))
+    try:
+        mine = _data_plan(q, ctx)       # runs the rules' variable and operation detection
+    except Exception:
+        return "the rules cannot tell which operation and variable are asked for"
+    if data.operation != mine.operation:
+        return f"operation differs: rules {mine.operation}, plan {data.operation}"
+
+    def asked(plan):
+        return plan.variable, plan.field, plan.threshold.variable if plan.threshold else None
+
+    if asked(data) != asked(mine):
+        return "the variable differs from the one in the question"
+    return None
+
+
+def guard(question, data, ctx):
     """A reason to reject the DataPlan `data` for `question`, or None."""
     q = question.lower()
     for name, pattern in INEXPRESSIBLE:
@@ -76,4 +99,4 @@ def guard(question, data):
     dropped = [n for n in re.findall(r"(?<![a-z_\d.])\d+(?:\.\d+)?", q) if float(n) not in used]
     if dropped:
         return f"the plan does not use: {', '.join(dropped)}"
-    return None
+    return _same_request(question, data, ctx)

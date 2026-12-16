@@ -330,3 +330,15 @@ all four retrievers on them and compare precision@5 with the v1 baseline.
 and committed before the router existed. `frozen_hashes.json` records the frozen files;
 `tests/test_run_phase4.py` fails if one changes. Revoke the key in the git history (KI-01)
 before any live run.
+
+## Known limitations
+
+- **Mixed questions get almost no data answers.** On the fresh set, all 10 answerable data
+  parts were declined. The 2 counted as correct have no answer in the data.
+- **The fresh router set is "mostly clean".** Before the router was written, the subagent's
+  topic summary named r13 and r20 to r23 (not the question text).
+- **The network test cannot see database library connections.** libpq opens its sockets
+  outside Python.
+- **The stage 1d commit message differs from the requested one.** It reads "Phase 4 stage
+  1d: stage 2 harness (mock by default), v1 prompts, frozen hashes"; the request was
+  "Phase 4 stage 1d: harness with mocked LLM".
