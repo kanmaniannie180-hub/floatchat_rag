@@ -58,6 +58,12 @@ The raw files hold 1,956 profiles; the processed data holds 1,882.
 ### KI-08 Pressure is labelled as depth in meters
 Documents and some UI text call dbar values "meters".
 
+### KI-30 Ingestion drops values outside the file's valid range
+`db/ingest.py` reads with netCDF4, which masks values below `valid_min`, even when their QC
+flag is good. One level is affected: float 1902670, cycle 12, pressure -0.1 dbar (`valid_min`
+0). The database's surface value for that profile therefore differs from the reference rules
+(29.033 against 29.024 °C). Found in Phase 3b; not fixed.
+
 ## Retrieval
 
 ### KI-09 Retrieval results change between runs

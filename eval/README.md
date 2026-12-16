@@ -271,6 +271,48 @@ Limits: the labels were made without pooling retriever output, so a retriever ma
 relevant chunk that nobody labelled and be marked wrong. `c01` (held out) and `c04` were
 exposed to retriever results in stage 2. Latency is from one machine, CPU only.
 
+## Phase 3b: planner hardening
+
+    python -m eval.run_planner --tag 3b      # the 150 again (planner_misses_3b.md)
+    python -m eval.build_planner_fresh       # references for the fresh questions, raw files
+    python -m eval.run_planner_fresh         # planner_fresh_report.md
+
+The planner now declines any question with a condition it cannot apply (see
+`docs/planner.md`). The stage 5 results above and `planner_misses.md` are the **before**
+record. **The old held-out planner results were used for fixing** and are no longer a
+clean measure of the planner. (The retrieval held-out set is unaffected.)
+
+| group | split | questions | before: correct / silent wrong | after: correct / silent wrong |
+|---|---|---|---|---|
+| numeric | development | 20 | 18 / 0 | 20 / 0 |\n| mixed, data part | development | 8 | 3 / 2 | 6 / 0 |\n| unanswerable | development | 5 | 5 / 0 | 5 / 0 |\n| concept | development | 17 | 0 / 0 | 0 / 0 |\n| numeric | held-out: **used for fixing** | 40 | 33 / 4 | 39 / 0 |\n| mixed, data part | held-out: **used for fixing** | 17 | 10 / 3 | 11 / 0 |\n| unanswerable | held-out: **used for fixing** | 10 | 10 / 0 | 10 / 0 |\n| concept | held-out: **used for fixing** | 33 | 0 / 0 | 0 / 0 |
+
+The remaining numeric and mixed misses are declines the plan types require
+(`DATA_MODE`, latitude, grouping by year).
+
+### Clean check: 20 fresh questions
+
+Written by a separate Claude subagent from a description of the data, after the fixes
+were committed; references from the raw files; committed before the planner was run;
+run once. Nothing was fixed afterwards.
+
+| correct | silent wrong | wrongly declined | declined by design |
+|---|---|---|---|
+| 4 | 1 | 7 | 8 |
+
+- **The target of zero silent wrong numbers was missed by one (`f02`).** The plan was
+  right, but the database lacks a good -0.1 dbar level that the reference uses: the file's
+  `valid_min` of 0 makes the ingest step drop it (KI-30). It is the only negative
+  pressure level in the data.
+- **The planner is now very strict.** Of the 9 fresh questions it can express and that
+  have an answer, it answered 1 correctly, 1 with the value above, and declined 7,
+  mostly on harmless words ("we", "ever", "across", "out") or ordinary phrasing
+  ("20th cycle"). On the old 150 the same code looked far better, because it was fitted
+  to them.
+- Of the 4 correct, 3 are questions with no answer, where giving no value is right.
+  A planner that declined everything would also get those.
+- **0 silent errors on 20 questions would not prove a zero error rate** (with no failure
+  in 20, the true rate could still be about 15%), and here there is one.
+
 ## profile_retrieval
 
 The 15 legacy retrieval questions ("Find profiles with low salinity in the Bay of
