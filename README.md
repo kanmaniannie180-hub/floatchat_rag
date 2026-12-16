@@ -305,7 +305,6 @@ FloatChat/
 ├── app.py
 │
 ├── rag/
-│   ├── create_documents.py
 │   ├── create_vector_db.py
 │   ├── retrieve.py
 │   └── gemini_rag.py
@@ -489,6 +488,8 @@ FloatChat-RAG transforms large-scale oceanographic measurements into explainable
 ## First version (archived)
 
 The Phase 6 evaluation supersedes these old results: see the [evaluation README](eval/README.md).
+
+`rag/create_documents.py`, named in the first version's project structure, is from the first version; the document builder in the repository is `rag/build_documents.py`.
 
 ### Architecture diagram
 
