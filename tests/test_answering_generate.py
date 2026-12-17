@@ -6,6 +6,8 @@ from unittest import mock
 from answering import checks
 from answering.__main__ import show
 from answering.generate import NO_EVIDENCE, generate, sql_block
+from answering.pipeline import Bundle, Evidence
+from planner.plan import DataPlan, DataResult, Level, Outcome, QueryPlan, Scope
 from rag import llm_client
 from tests.answering_fakes import TEXTS, declined_outcome, ok_outcome, pipeline
 
@@ -48,6 +50,54 @@ class CheckTest(unittest.TestCase):
         self.assertTrue(self.problems("Bad data.", ["um:p9:s9:00:cccccccc"]))
         self.assertTrue(self.problems("Bad data.", []))
         self.assertTrue(checks.check([("Some.", ["SQL"])], self.chunks, None))
+
+
+class SqlSourceTest(unittest.TestCase):
+    """The SQL result as a source, built from the live deepest-level case. Mocked LLM only."""
+    QUESTION = "What is the temperature at the deepest level of float 1902669, cycle 3?"
+    SENTENCE = "At the deepest level of float 1902669, cycle 3, the temperature was 2.6600000858306885 \u00b0C."
+
+    def bundle(self, result=True, year=None):
+        plan = QueryPlan(route="data", question=self.QUESTION, data=DataPlan(
+            operation="min", variable="temperature", level=Level(kind="deepest"),
+            scope=Scope(float_id="1902669", cycle=3, year=year)))
+        res = DataResult(status="ok" if result else "no_match", operation="min",
+                         value=2.6600000858306885 if result else None, unit="\u00b0C", n_profiles=1)
+        return Bundle(question=self.QUESTION, route="data", outcome=Outcome(plan=plan, result=res),
+                      chunks=[Evidence(UM, TEXTS[UM], 1.0, "manual")] if not result else [])
+
+    def ask(self, text, cites=("[SQL]",), **kw):
+        return generate(self.bundle(**kw), mock_llm(reply((text, list(cites)))))
+
+    def test_live_case_passes(self):
+        for tag in ("[SQL]", "SQL"):
+            answer = self.ask(self.SENTENCE, [tag])
+            self.assertEqual((answer.status, answer.problems), ("answered", []), tag)
+
+    def test_sql_without_a_data_result_fails(self):
+        self.assertTrue(checks.check([("Float 1902669.", ["[SQL]"])], {}, None))
+        answer = self.ask("It was 2.66 \u00b0C.", result=False)
+        self.assertEqual(answer.status, "rejected")
+
+    def test_number_not_in_the_sql_result_fails(self):
+        answer = self.ask("At the deepest level of float 1902669, cycle 3, it was 3.7 \u00b0C.")
+        self.assertEqual(answer.status, "rejected")
+        self.assertEqual(answer.problems, ["sentence 1: 3.7 is not in a source it cites"])
+
+    def test_float_cycle_and_year_from_the_plan_pass(self):
+        answer = self.ask("Asked about float 1902669, cycle 3, in 2019.", year=2019)
+        self.assertEqual((answer.status, answer.problems), ("answered", []))
+
+    def test_number_found_nowhere_fails(self):
+        for text in ("Float 1902668 was asked about.", "Cycle 4 was asked about.", "In 2020."):
+            self.assertEqual(self.ask(text, year=2019).status, "rejected", text)
+
+    def test_chunk_citation_is_unchanged(self):
+        chunks = {UM: TEXTS[UM]}
+        sql = '{"result": {"value": 4}}'
+        self.assertEqual(checks.check([("Flag 4 is bad.", [UM])], chunks, sql), [])
+        self.assertTrue(checks.check([("Flag 5 is bad.", [UM])], chunks, sql))
+        self.assertTrue(checks.check([("Flag 4 is bad.", [f"[{UM}]"])], chunks, sql))   # no bracket tolerance
 
 
 class GenerateTest(unittest.TestCase):
