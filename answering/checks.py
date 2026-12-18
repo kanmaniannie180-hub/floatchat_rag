@@ -3,6 +3,8 @@
   * every sentence cites at least one source: a retrieved chunk ID, or SQL
   * every number in a sentence is in one of the sources THAT SENTENCE cites
   * SQL values may be rounded (29.4137 -> 29.41); numbers from chunks must match as written
+  * SQL means the SQL result block: its values and the plan's float, cycle and year.
+    The model may write the tag as "SQL" or "[SQL]"
   * no unit conversion, no change of sign
 
 What they cannot catch: a right number attached to the wrong thing, or a false
@@ -47,6 +49,7 @@ def check(sentences, chunks, sql_text):
     problems = [] if sentences else ["the answer is empty"]
     sql = numbers(sql_text) if sql_text else None
     for i, (text, cites) in enumerate(sentences, start=1):
+        cites = [SQL if c.strip() == "[SQL]" else c for c in cites]   # the model writes the tag as shown
         if not cites:
             problems.append(f"sentence {i} cites nothing")
         for cite in cites:
