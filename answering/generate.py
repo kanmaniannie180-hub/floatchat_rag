@@ -48,6 +48,11 @@ class Answer:
     parts: dict = field(default_factory=dict)        # mixed only: {"concept": Answer, "data": Answer}
 
 
+def declined_message(reasons):
+    """Why nothing was answered, in the words of whatever declined."""
+    return " ".join(["I cannot answer this."] + reasons) if reasons else NO_EVIDENCE
+
+
 def sql_block(bundle):
     """The SQL result as the model sees it, or None."""
     if not bundle.has_data:
@@ -108,7 +113,10 @@ def _mixed(bundle, llm):
     parts = {"concept": _one(bundle.concept_query, concept_chunks, None, llm, CONCEPT_ONLY),
              "data": _one(bundle.data_query, {}, sql_block(bundle), llm)}
     if parts["data"].status == "declined" and bundle.data_declines:
-        parts["data"].message = " ".join([NO_EVIDENCE] + bundle.data_declines)
+        parts["data"].message = declined_message(bundle.data_declines)
+    concept_declines = bundle.declines[len(bundle.data_declines):]
+    if parts["concept"].status == "declined" and concept_declines:
+        parts["concept"].message = declined_message(concept_declines)
     states = [a.status for a in parts.values()]
     answered = states.count("answered")
     status = ("answered" if answered == 2 else "partial" if answered else
@@ -122,7 +130,7 @@ def _mixed(bundle, llm):
 def generate(bundle, llm=llm_client):
     """`llm` has is_configured() and generate(prompt); tests pass a mock."""
     if not bundle.has_evidence:
-        return Answer("declined", NO_EVIDENCE)
+        return Answer("declined", declined_message(bundle.declines))
     if not llm.is_configured():
         return Answer("unconfigured", llm_client.NOT_CONFIGURED)
     if bundle.concept_query and bundle.data_query:

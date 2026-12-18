@@ -47,6 +47,10 @@ Every answer comes with its **evidence**: the manual passages it used, the exact
 
 ---
 
+* What was the temperature at the deepest level of float 1902669, cycle 3? (tested; data path)
+* What is a float cycle in the Argo sense? (tested as the first half of a mixed question; concept path, from the manuals)
+
+See [Example Questions](#-example-questions) for how each was tested.
 ## 🏗️ System Architecture
 
 <p align="center">
@@ -277,6 +281,14 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8100/answer `
 
 ---
 
+These two work in the current system (not the first version). Both were answered in the evaluation
+([evaluation README](eval/README.md)). With the default mock model the data value and the retrieved
+passages are real, and the answer text is a placeholder.
+
+| Question | Path | Tested |
+|---|---|---|
+| What was the temperature at the deepest level of float 1902669, cycle 3? | data: rule planner, then SQL | Tested: answered with the correct value by the planner and router runs (question `n04`). |
+| What is a float cycle in the Argo sense? | concept: search of the manuals | Tested: answered in the live run as the first half of mixed question `n2c06`, not as a question on its own. |
 ## 📂 Project Structure
 
 ```
