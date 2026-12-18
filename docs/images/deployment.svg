@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5b7894"/>
+    </marker>
+    <style>
+      .t{font-size:16px;font-weight:700;fill:#0b2540}
+      .s{font-size:12.5px;fill:#36516b}
+      .ln{stroke:#5b7894;stroke-width:2;fill:none;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="1200" height="560" fill="#f6fafd"/>
+  <text x="600" y="40" text-anchor="middle" font-size="24" font-weight="700" fill="#0b2540">Deployment &amp; DevOps</text>
+
+  <!-- docker stack -->
+  <rect x="40" y="70" width="700" height="450" rx="16" fill="#eef6ff" stroke="#1d63ed" stroke-width="2.5"/>
+  <text x="70" y="104" class="t" fill="#1d63ed">🐳 Docker Compose stack</text>
+
+  <rect x="80" y="130" width="280" height="80" rx="12" fill="#ffffff" stroke="#1d63ed"/>
+  <text x="220" y="162" text-anchor="middle" class="t">🖥️ ui · Streamlit</text>
+  <text x="220" y="185" text-anchor="middle" class="s">127.0.0.1:8501</text>
+
+  <rect x="420" y="130" width="280" height="80" rx="12" fill="#ffffff" stroke="#1d63ed"/>
+  <text x="560" y="162" text-anchor="middle" class="t">⚡ api · FastAPI</text>
+  <text x="560" y="185" text-anchor="middle" class="s">127.0.0.1:8100 · token required</text>
+
+  <rect x="420" y="260" width="280" height="80" rx="12" fill="#ffffff" stroke="#1d63ed"/>
+  <text x="560" y="292" text-anchor="middle" class="t">🐘 db · PostgreSQL 17</text>
+  <text x="560" y="315" text-anchor="middle" class="s">owner + read-only role · private network</text>
+
+  <rect x="80" y="260" width="280" height="80" rx="12" fill="#ffffff" stroke="#1d63ed"/>
+  <text x="220" y="292" text-anchor="middle" class="t">📥 ingest · one-shot</text>
+  <text x="220" y="315" text-anchor="middle" class="s">NetCDF → validated tables &amp; views</text>
+
+  <rect x="80" y="390" width="620" height="100" rx="12" fill="#ffffff" stroke="#1d63ed" stroke-dasharray="6 4"/>
+  <text x="390" y="422" text-anchor="middle" class="t">💾 Mounted read-only assets</text>
+  <text x="390" y="446" text-anchor="middle" class="s">pinned ONNX models (SHA-256 verified) · text corpus · search index</text>
+  <text x="390" y="468" text-anchor="middle" class="s">mock LLM by default · no secrets baked into any image</text>
+
+  <path class="ln" d="M360 170 L418 170"/>
+  <path class="ln" d="M560 210 L560 258"/>
+  <path class="ln" d="M360 300 L418 300"/>
+
+  <!-- CI -->
+  <rect x="780" y="70" width="380" height="450" rx="16" fill="#f4f1fb" stroke="#6e40c9" stroke-width="2.5"/>
+  <text x="810" y="104" class="t" fill="#6e40c9">🤖 GitHub Actions CI</text>
+
+  <rect x="810" y="130" width="320" height="70" rx="12" fill="#ffffff" stroke="#6e40c9"/>
+  <text x="970" y="160" text-anchor="middle" class="t">🔐 Secret scan</text>
+  <text x="970" y="182" text-anchor="middle" class="s">tracked files + full git history</text>
+
+  <rect x="810" y="220" width="320" height="70" rx="12" fill="#ffffff" stroke="#6e40c9"/>
+  <text x="970" y="250" text-anchor="middle" class="t">🧪 Test suite · 222 tests</text>
+  <text x="970" y="272" text-anchor="middle" class="s">Postgres service container · mock LLM</text>
+
+  <rect x="810" y="310" width="320" height="70" rx="12" fill="#ffffff" stroke="#6e40c9"/>
+  <text x="970" y="340" text-anchor="middle" class="t">🛡️ Network guard</text>
+  <text x="970" y="362" text-anchor="middle" class="s">fails if any test reaches an LLM API</text>
+
+  <rect x="810" y="400" width="320" height="90" rx="12" fill="#eaf8ef" stroke="#2f9e5b"/>
+  <text x="970" y="436" text-anchor="middle" class="t">✅ Green build on every push</text>
+  <text x="970" y="460" text-anchor="middle" class="s">branch-based workflow · reviewed merges</text>
+
+  <path class="ln" d="M970 200 L970 218"/>
+  <path class="ln" d="M970 290 L970 308"/>
+  <path class="ln" d="M970 380 L970 398"/>
+</svg>
