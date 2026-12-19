@@ -329,6 +329,125 @@ floatchat_rag/
 ├── 🧪 tests/          # 222 automated tests
 └── 📖 docs/           # design notes and reference sources
 ```
+---
+
+## 🔌 MCP Server
+
+FloatChat ships with a **Model Context Protocol (MCP) server**, so any MCP-compatible client or agent can query Argo ocean data as a tool.
+
+| Tool | What it does |
+|---|---|
+| 🌊 `ask_floatchat(question)` | Sends a question to the FloatChat API and returns the status, answer, cited sentences, evidence and data result as structured JSON |
+| 💓 `floatchat_health()` | Reports whether the API is up and which LLM mode it is running in |
+
+**✨ Highlights**
+- 🔗 Built on the official MCP Python SDK, using the **stdio** transport
+- 🔐 Reads the API address and token from the environment; the token is never returned, printed or logged
+- 🧾 Declined answers come back as normal results with a reason, while real failures return a clear error code (`no_token`, `api_unavailable`, `api_timeout`, ...)
+- 🧪 Tested against a mock API, including a full stdio round trip
+
+**▶️ Try it with the MCP Inspector**
+```powershell
+python -m pip install -r mcp_server/requirements.txt
+$env:FLOATCHAT_API_TOKEN = "your-token"
+npx @modelcontextprotocol/inspector -e FLOATCHAT_API_TOKEN=$env:FLOATCHAT_API_TOKEN -e FLOATCHAT_API_URL=http://127.0.0.1:8100 .venv\Scripts\python.exe -m mcp_server.server
+```
+Then click **Connect → Tools → `ask_floatchat`** and ask a question.
+
+**⚙️ Add it to an MCP client**
+```json
+{
+  "mcpServers": {
+    "floatchat": {
+      "command": "C:/path/to/floatchat_rag/.venv/Scripts/python.exe",
+      "args": ["-m", "mcp_server.server"],
+      "env": {
+        "FLOATCHAT_API_URL": "http://127.0.0.1:8100",
+        "FLOATCHAT_API_TOKEN": "your-token"
+      }
+    }
+  }
+}
+```
+
+<!-- Add your MCP Inspector screenshot here -->
+
+---
+
+## 🔭 Observability with LangSmith
+
+Every question can be traced end to end in **LangSmith**, showing exactly how the answer was built and how long each step took.
+
+**🌳 What a trace shows**
+```
+floatchat.answer
+├── 🧭 routing
+├── 🔎 retrieval
+│   ├── 🔀 fusion
+│   │   ├── bm25
+│   │   └── dense
+│   └── 🎯 rerank
+├── 🧮 planning → SQL execution        (data questions)
+└── ✍️ answer_generation
+    ├── 🤖 llm_call
+    └── 🛡️ grounding_checks
+```
+
+Each step records its route, status, timing, chunk IDs, scores and check results as metadata.
+
+**✨ Highlights**
+- 🔕 **Off by default**: the SDK isn't even imported until tracing is switched on
+- 🔐 **Secrets redacted**: API keys, tokens and database passwords are replaced with `[redacted]` before anything is sent
+- 💪 **Fault-tolerant**: if LangSmith is unreachable, answers still work and one warning is logged
+
+**▶️ Turn it on**
+```powershell
+$env:FLOATCHAT_TRACING = "langsmith"
+$env:LANGSMITH_API_KEY = "your-langsmith-key"
+python -m answering --live "What is the Stuck value test and which QC flag results when it fails?"
+```
+Open LangSmith → **Tracing → floatchat** to see the run.
+
+> ℹ️ Traces include the question and answer text, so enable tracing only where sharing that with LangSmith is acceptable.
+
+<!-- Add your LangSmith trace screenshot here -->
+
+---
+
+## ⚖️ Benchmarked Against LangChain
+
+To check the custom retrieval stack against a standard framework, FloatChat includes a **LangChain baseline**: an `EnsembleRetriever` combining LangChain's `BM25Retriever` with a vector store over the **same frozen corpus and the same MiniLM embeddings**. LangChain's defaults are used, with no tuning on the benchmark.
+
+Both were scored on the same **50 held-out questions**, with frozen labels and paired bootstrap 95% confidence intervals.
+
+| Retriever | P@5 | R@30 | MRR | nDCG@10 | Median latency |
+|---|---|---|---|---|---|
+| 🔀 FloatChat hybrid | 0.240 | 0.630 | 0.530 | 0.445 | ⚡ **16 ms** |
+| 🦜 LangChain ensemble | 0.260 | 0.664 | 0.556 | 0.476 | 100 ms |
+
+**Cut at 5 results**, where the cross-encoder reranker can be compared fairly:
+
+| Retriever | P@5 | MRR@5 | nDCG@5 |
+|---|---|---|---|
+| 🎯 **FloatChat hybrid + reranker** | **0.288** | **0.651** | **0.487** |
+| 🦜 LangChain ensemble | 0.260 | 0.543 | 0.428 |
+
+**📌 Takeaways**
+- 🤝 The FloatChat hybrid and LangChain's ensemble are **statistically indistinguishable** in retrieval quality
+- ⚡ The FloatChat hybrid is **about 6× faster** per query
+- 🏆 FloatChat's cross-encoder reranker **beats the LangChain ensemble on MRR@5** (+0.11, statistically supported)
+
+**▶️ Reproduce it**
+```powershell
+python -m pip install -r eval/requirements-langchain.txt
+python -m eval.run_langchain_baseline             # full comparison, about 2 minutes
+python -m eval.run_langchain_baseline --rescore   # rescore saved rankings only
+```
+Full tables: [`eval/results/langchain_baseline_report.md`](eval/results/langchain_baseline_report.md)
+
+<!-- Add your LangChain comparison screenshots here -->
+
+---
 
 ---
 
