@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Optional
 
+import tracing
 from answering.router import route
 from planner.plan import Outcome
 
@@ -89,8 +90,16 @@ class Pipeline:
         return [Evidence(h.chunk_id, self.texts[h.chunk_id], float(h.score),
                          "profile" if h.chunk_id.startswith("profile:") else "manual", part) for h in hits]
 
+    def _retrieve(self, retriever, query, part):
+        with tracing.span("retrieval", "retriever", inputs={"query": query}, part=part, k=TOP_K) as s:
+            hits = retriever.retrieve(query, TOP_K)
+            s.record(**tracing.hits(hits))
+        return hits
+
     def gather(self, question):
-        routed = route(question)
+        with tracing.span("routing", inputs={"question": question}) as s:
+            routed = route(question)
+            s.record(route=routed.kind, data_query=routed.data_query, concept_query=routed.concept_query)
         bundle = Bundle(question, routed.kind, data_query=routed.data_query,
                         concept_query=routed.concept_query)
         if routed.data_query:
@@ -101,14 +110,14 @@ class Pipeline:
             elif plan.route == "text":
                 bundle.route = "search" if routed.kind == "data" else routed.kind
                 bundle.chunks += self._evidence(
-                    self.profile_retriever.retrieve(routed.data_query, TOP_K), "data")
+                    self._retrieve(self.profile_retriever, routed.data_query, "profiles"), "data")
             elif plan.command:
                 bundle.route = "command" if routed.kind == "data" else routed.kind
             elif result is not None and result.status != "ok":
                 bundle.declines.append(result.message or "The data has no value for this.")
         bundle.data_declines = list(bundle.declines)
         if routed.concept_query:
-            hits = self.retriever.retrieve(routed.concept_query, TOP_K)
+            hits = self._retrieve(self.retriever, routed.concept_query, "concept")
             if hits and (self.threshold is None or hits[0].score >= self.threshold):
                 bundle.chunks += self._evidence(hits, "concept")
             else:

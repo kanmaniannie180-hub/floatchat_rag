@@ -7,6 +7,7 @@ planner/guard.py. `status` says what happened on the last call.
 """
 import json
 
+import tracing
 from db.queries import DEPTH_BINS
 from db.regions import REGIONS
 from planner.guard import guard
@@ -58,7 +59,9 @@ class LlmPlanner:
         except Exception as error:       # a bad or failing model never takes the planner down
             self.status = f"rejected: {type(error).__name__}"
             return None
-        reason = guard(question, data, ctx)
+        with tracing.span("guard") as s:
+            reason = guard(question, data, ctx)
+            s.record(passed=reason is None, reason=reason)
         if reason:
             self.status = f"rejected by guard: {reason}"
             return None

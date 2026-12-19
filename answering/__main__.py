@@ -3,9 +3,13 @@
 By default a MOCK stands in for the language model: nothing is sent anywhere.
 --live         call Gemini. Needs GEMINI_API_KEY (environment or .env). Billed.
 --llm-planner  ask the model (mock or live) to plan questions the rules decline.
+
+With FLOATCHAT_TRACING=langsmith and LANGSMITH_API_KEY set, the question is traced to
+LangSmith (see tracing.py). Otherwise nothing is traced.
 """
 import sys
 
+import tracing
 from answering.generate import generate
 from answering.mock_llm import BANNER, MockLlm
 from answering.pipeline import Pipeline
@@ -54,10 +58,18 @@ def main(argv):
         planner = LlmPlanner(client)
     conn = connect()
     try:
-        bundle = Pipeline.from_db(conn, planner).gather(" ".join(argv))
-        show(bundle, None if bundle.route == "command" else generate(bundle, client))
+        question = " ".join(argv)
+        with tracing.trace_question(question) as trace:
+            bundle = Pipeline.from_db(conn, planner).gather(question)
+            answer = None if bundle.route == "command" else generate(bundle, client)
+            trace.record(outputs={"answer": answer.message if answer else None}, route=bundle.route,
+                         status=answer.status if answer else "command",
+                         llm="live" if "--live" in flags else "mock",
+                         chunk_ids=[c.chunk_id for c in bundle.chunks], declines=bundle.declines)
+        show(bundle, answer)
     finally:
         conn.close()
+        tracing.flush()
     return 0
 
 

@@ -281,6 +281,30 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8100/answer `
 
 ---
 
+## 🔭 Tracing
+
+Optional [LangSmith](https://smith.langchain.com) tracing of the answer pipeline. It is **off by default**,
+and while off the LangSmith SDK is not even imported, so nothing is sent. It turns on only when both are set:
+
+```powershell
+python -m pip install -r docker/requirements-api.txt   # includes the pinned langsmith SDK
+$env:FLOATCHAT_TRACING = "langsmith"
+$env:LANGSMITH_API_KEY = "<your LangSmith key>"         # environment only; never commit it
+$env:LANGSMITH_PROJECT = "floatchat"                    # optional; this is the default
+python -m answering "What does QC flag 4 mean?"         # or ask through the API
+```
+
+Each question becomes one run, with child spans for routing, retrieval (fusion over BM25 and dense, then
+rerank), planning (rule planner, optional LLM planner and its guard), SQL execution, answer generation and
+the grounding checks. Route, status, timings, chunk IDs, scores and check results are recorded as metadata.
+
+> ⚠️ **Traces send the question and answer text to LangSmith**, along with the plan, data values and chunk
+> IDs. Turn tracing on only where that is acceptable. API keys, tokens and database passwords are replaced
+> with `[redacted]` before anything is sent. If LangSmith cannot be reached, answers still work and one
+> warning is logged.
+
+---
+
 These two work in the current system (not the first version). Both were answered in the evaluation
 ([evaluation README](eval/README.md)). With the default mock model the data value and the retrieved
 passages are real, and the answer text is a placeholder.
