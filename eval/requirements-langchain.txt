@@ -1,0 +1,7 @@
+# The LangChain baseline retriever (rag3/langchain_baseline.py) and its evaluation only.
+# The app does not use LangChain. langchain-classic provides EnsembleRetriever and is a
+# dependency of langchain-community; rank-bm25 is what LangChain's BM25Retriever runs on.
+langchain-core==1.9.5
+langchain-community==0.4.2
+langchain-classic==1.1.0
+rank-bm25==0.2.2

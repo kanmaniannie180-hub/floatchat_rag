@@ -4,3 +4,4 @@
 httpx==0.28.1
 matplotlib==3.11.0
 chromadb==1.5.9
+-r ../eval/requirements-langchain.txt
