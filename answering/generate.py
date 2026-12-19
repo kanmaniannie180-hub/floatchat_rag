@@ -11,6 +11,7 @@ with a message; nothing here raises.
 import json
 from dataclasses import dataclass, field
 
+import tracing
 from answering import checks
 from db.regions import REGIONS
 from rag import llm_client
@@ -92,7 +93,10 @@ def _one(question, chunks, sql_text, llm, note=""):
     if not chunks and not sql_text:
         return Answer("declined", NO_EVIDENCE)
     try:
-        reply = llm.generate(build_prompt(question, chunks, sql_text, note))
+        with tracing.span("llm_call", "llm", inputs={"question": question}, chunk_ids=list(chunks),
+                          has_sql=sql_text is not None) as s:
+            reply = llm.generate(build_prompt(question, chunks, sql_text, note))
+            s.record(outputs={"reply": reply})
     except Exception as error:                      # never let a model take the app down
         return Answer("error", FAILED, problems=[type(error).__name__])
     try:
@@ -101,7 +105,10 @@ def _one(question, chunks, sql_text, llm, note=""):
         return Answer("rejected", REJECTED, problems=[f"unreadable reply: {type(error).__name__}"])
     if insufficient:
         return Answer("declined", NO_EVIDENCE)
-    problems = checks.check(sentences, chunks, sql_text)
+    with tracing.span("grounding_checks", sentences=len(sentences)) as s:
+        problems = checks.check(sentences, chunks, sql_text)
+        s.record(passed=not problems, problems=problems,
+                 cites=sorted({c for _, cites in sentences for c in cites}))
     if problems:
         return Answer("rejected", REJECTED, problems=problems)
     text = " ".join(f"{t} [{', '.join(c)}]" for t, c in sentences)
@@ -129,6 +136,13 @@ def _mixed(bundle, llm):
 
 def generate(bundle, llm=llm_client):
     """`llm` has is_configured() and generate(prompt); tests pass a mock."""
+    with tracing.span("answer_generation", route=bundle.route) as s:
+        answer = _generate(bundle, llm)
+        s.record(outputs={"answer": answer.message}, status=answer.status, problems=answer.problems)
+    return answer
+
+
+def _generate(bundle, llm):
     if not bundle.has_evidence:
         return Answer("declined", declined_message(bundle.declines))
     if not llm.is_configured():

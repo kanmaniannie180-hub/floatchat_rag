@@ -12,6 +12,7 @@ a usable data plan, or raises, the rules' decline stands.
 """
 from typing import Protocol
 
+import tracing
 from planner.declines import check_plan
 from planner.plan import QueryPlan
 from planner.rules import RulePlanner
@@ -25,9 +26,20 @@ class Planner(Protocol):
 
 def plan_question(question, ctx, llm=None, rules=None):
     """Plan with the rules; if they decline for want of understanding, ask `llm`."""
-    plan = (rules or RulePlanner(ctx)).plan(question)
+    from planner import plan_summary
+    with tracing.span("rule_planner") as s:
+        plan = (rules or RulePlanner(ctx)).plan(question)
+        s.record(**plan_summary(plan))
     if llm is None or plan.route != "decline" or plan.decline.code not in RETRY_CODES:
         return plan
+    with tracing.span("llm_planner", "llm") as s:
+        chosen = _ask_llm(question, ctx, llm, plan)
+        s.record(used=chosen is not plan, status=getattr(llm, "status", None), **plan_summary(chosen))
+    return chosen
+
+
+def _ask_llm(question, ctx, llm, plan):
+    """The LLM's plan if it is usable, else the rules' `plan`."""
     try:
         proposed = llm.plan(question, ctx)
         if proposed is None:

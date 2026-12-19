@@ -2,6 +2,7 @@
 **
 !docker/requirements-*.txt
 !config.py
+!tracing.py
 !app.py
 !api/**/*.py
 !answering/**/*.py

@@ -51,6 +51,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from starlette.exceptions import HTTPException
 
+import tracing
 from answering.generate import generate
 from api.limits import AnswerCache, Config, RateLimiter, cache_key
 from answering.mock_llm import MockLlm
@@ -154,6 +155,13 @@ def open_pipeline():
         yield Pipeline(lambda text: answer(conn, text, ctx, None), *loaded)
     finally:
         conn.close()
+
+
+def record_trace(trace, bundle, answer, mode):
+    """What the root run of a traced question records. A no-op when tracing is off."""
+    trace.record(outputs={"answer": answer.message if answer else None},
+                 route=bundle.route, status=answer.status if answer else "command", llm=mode,
+                 chunk_ids=[c.chunk_id for c in bundle.chunks], declines=bundle.declines)
 
 
 # ------------------------------------------------------------------ responses
@@ -331,9 +339,10 @@ def create_app(llm_mode=None, pipeline_factory=open_pipeline, database_check=che
             if stored is not None:
                 request.state.question["cached"] = True
                 return dict(stored, cached=True)
-            with lock, pipeline_factory() as pipeline:
+            with lock, pipeline_factory() as pipeline, tracing.trace_question(body.question) as trace:
                 bundle = pipeline.gather(body.question)
                 answer = None if bundle.route == "command" else generate(bundle, llm)
+                record_trace(trace, bundle, answer, mode)
                 response = jsonable_encoder(to_response(bundle, answer, mode))
             if key:
                 cache.put(key, response)

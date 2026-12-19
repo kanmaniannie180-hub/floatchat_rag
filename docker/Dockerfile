@@ -9,7 +9,7 @@ RUN useradd --system --uid 10001 app
 FROM base AS api
 COPY docker/requirements-api.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt && rm /tmp/requirements.txt
-COPY config.py ./
+COPY config.py tracing.py ./
 COPY api api
 COPY answering answering
 COPY planner planner
