@@ -1,7 +1,5 @@
 # LangChain baseline vs our retrievers
 
-**provisional: labels are AI-checked, not yet human-reviewed**
-
 Held-out set, 50 concept and mixed questions, frozen labels as run. Means with 95% paired cluster bootstrap intervals (10,000 resamples of question groups, seed as stage 5). Best possible P@5: 0.684. Our rankings reproduce the saved stage 5 rankings: yes.
 
 | retriever | P@5 | R@30 | MRR | nDCG@10 | median ms | p95 ms |
