@@ -271,6 +271,57 @@ Limits: the labels were made without pooling retriever output, so a retriever ma
 relevant chunk that nobody labelled and be marked wrong. `c01` (held out) and `c04` were
 exposed to retriever results in stage 2. Latency is from one machine, CPU only.
 
+## LangChain baseline
+
+    python -m pip install -r eval/requirements-langchain.txt   # pinned
+    python -m eval.run_langchain_baseline                      # about 2 minutes, offline, no LLM
+
+`rag3/langchain_baseline.py` is built from LangChain's own parts with their defaults:
+`BM25Retriever` (langchain-community; whitespace tokens, rank_bm25 defaults), an
+`InMemoryVectorStore` (langchain-core; cosine) over the same MiniLM ONNX embeddings through a
+small `Embeddings` wrapper, and `EnsembleRetriever` (langchain-classic; equal weights, RRF c = 60).
+It covers the same frozen chunks and IDs. The only setting given is depth: each part returns 30
+results, the depth every first-stage retriever is scored at. LangChain's default of 4 could not
+be scored at 30. Nothing was tuned. Same 50 held-out questions, frozen labels and paired
+bootstrap as stage 5. Our four retrievers were run again in the same session, and their rankings
+are identical to the saved stage 5 ones. Results: `results/langchain_baseline.json` (config,
+corpus hash, library versions), `results/langchain_baseline_report.md` (all tables),
+`results/langchain_baseline_rankings.jsonl`. **Provisional**, like stage 5.
+
+| retriever | P@5 | R@30 | MRR | nDCG@10 | median ms |
+|---|---|---|---|---|---|
+| dense | 0.232 [0.165, 0.306] | 0.595 [0.487, 0.703] | 0.476 [0.366, 0.589] | 0.397 [0.296, 0.505] | 7.7 |
+| bm25 | 0.188 [0.131, 0.253] | 0.526 [0.415, 0.636] | 0.404 [0.293, 0.524] | 0.343 [0.251, 0.441] | 7.7 |
+| hybrid | 0.240 [0.173, 0.315] | 0.630 [0.530, 0.729] | 0.530 [0.412, 0.650] | 0.445 [0.345, 0.549] | 16.0 |
+| reranker, 5 results | 0.288 [0.221, 0.359] | returns ≤8 | 0.651 [0.528, 0.768] | 0.474 [0.373, 0.580] | 1729.0 |
+| **LangChain ensemble** | 0.260 [0.200, 0.327] | 0.664 [0.563, 0.761] | 0.556 [0.440, 0.673] | 0.476 [0.381, 0.574] | 100.2 |
+
+What the paired intervals support (differences are LangChain minus ours):
+
+- **Against our hybrid, no difference is established.** LangChain is ahead by +0.02 to +0.03 on
+  every metric, and every interval includes 0 (R@30 +0.034 [−0.003, +0.072]). Cut at 5, its
+  R@5 is +0.047 [+0.003, +0.102]. That interval only just excludes 0, and with this many
+  comparisons it is weak evidence.
+- **It beats dense** on R@30 (+0.069 [+0.014, +0.130]), MRR (+0.080 [+0.007, +0.155]) and
+  nDCG@10 (+0.078 [+0.018, +0.143]), but not on P@5. Our hybrid did not show that gain over
+  dense in stage 5.
+- **It beats BM25** on all four metrics.
+- **The reranker stays ahead at the top of the list:** MRR@5 −0.108 [−0.183, −0.040] for
+  LangChain. P@5, R@5 and nDCG@5 differences are not established.
+- **Where the difference comes from.** LangChain's vector part returns exactly our dense
+  rankings on all 50 questions: same vectors, exact cosine. Any difference therefore comes from
+  its BM25 (whitespace tokens with case kept, no stopword list, rank_bm25's IDF floor) and its
+  fusion (ties go to the first list seen, not corpus order). LangChain's BM25 alone is not
+  measurably different from ours (MRR +0.054 [−0.067, +0.171]).
+- **Latency:** the ensemble takes about 100 ms against 16 ms for our hybrid. LangChain's
+  in-memory store keeps vectors as Python lists and scores them on every query. The reranker
+  takes about 1.7 s. All timings are from this one run, and they are higher than the stage 5
+  run on the same machine (hybrid 16 against 7 ms, reranker 1729 against 872 ms), so compare
+  them only within this table.
+- **Limits:** the stage 5 limits all apply. The labels are AI-checked, labelling did not pool
+  any retriever's output (LangChain's included), and there are many comparisons with no
+  correction.
+
 ## Phase 3b: planner hardening
 
     python -m eval.run_planner --tag 3b      # the 150 again (planner_misses_3b.md)
