@@ -1,0 +1,4 @@
+# The MCP server only. It talks to the FloatChat API over HTTP with the standard library,
+# so it needs none of the API's packages. mcp 2.x renamed FastMCP to MCPServer; this code
+# needs 2.x.
+mcp==2.4.0
